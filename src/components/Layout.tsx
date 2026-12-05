@@ -74,7 +74,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             : 'h-14 bg-white/95 backdrop-blur-sm border-b border-mc-border'
         }`}
       >
-        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 lg:gap-5">
+        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-3 lg:gap-5">
           {/* Zone 1: Brand Logo */}
           <Link
             to="/"
@@ -173,7 +173,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   </Link>
                   <Link
                     to="/browse"
-                    className="min-h-[44px] px-3.5 sm:px-5 inline-flex items-center justify-center rounded-full text-[13px] sm:text-sm font-semibold text-white bg-mc-primary hover:bg-mc-soft-blue whitespace-nowrap shrink-0 transition-colors shadow-xs"
+                    className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-5 inline-flex items-center justify-center rounded-full text-[12px] sm:text-sm font-semibold text-white bg-mc-primary hover:bg-mc-soft-blue whitespace-nowrap shrink-0 transition-colors shadow-xs"
                   >
                     Find a caregiver
                   </Link>
@@ -181,7 +181,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={() => setDrawerOpen(true)}
                     aria-label="Open menu"
-                    className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full border border-mc-border text-mc-primary bg-white"
+                    className="md:hidden min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-full border border-mc-border text-mc-primary bg-white shrink-0"
                   >
                     <Menu className="w-5 h-5" />
                   </button>
@@ -196,13 +196,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   </Link>
                   <Link
                     to="/signin"
-                    className="min-h-[44px] px-2.5 sm:px-4 inline-flex items-center justify-center rounded-xl text-[13px] sm:text-sm font-medium text-mc-primary border border-mc-border hover:bg-mc-light-blue whitespace-nowrap shrink-0 transition-colors"
+                    className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-4 inline-flex items-center justify-center rounded-xl text-[13px] sm:text-sm font-medium text-mc-primary border border-mc-border hover:bg-mc-light-blue whitespace-nowrap shrink-0 transition-colors"
                   >
                     Sign In
                   </Link>
                   <Link
                     to="/signup"
-                    className="min-h-[44px] px-2.5 sm:px-4 inline-flex items-center justify-center rounded-xl text-[13px] sm:text-sm font-semibold text-white bg-mc-primary hover:bg-mc-soft-blue whitespace-nowrap shrink-0 transition-colors"
+                    className="hidden sm:inline-flex min-h-[44px] px-4 items-center justify-center rounded-xl text-sm font-semibold text-white bg-mc-primary hover:bg-mc-soft-blue whitespace-nowrap shrink-0 transition-colors"
                   >
                     Create Account
                   </Link>
@@ -210,7 +210,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={() => setDrawerOpen(true)}
                     aria-label="Open menu"
-                    className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-mc-border text-mc-primary"
+                    className="md:hidden min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl border border-mc-border text-mc-primary shrink-0"
                   >
                     <Menu className="w-5 h-5" />
                   </button>

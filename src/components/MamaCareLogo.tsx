@@ -21,40 +21,30 @@ export function MamaCareLogo({
   hideWordmarkOnMobile?: boolean;
 }) {
   return (
-    <span className="inline-flex items-center gap-2.5 shrink-0 select-none">
-      <MamaCareIcon className={compact ? 'w-9 h-9 shrink-0' : 'w-10 h-10 sm:w-11 sm:h-11 shrink-0'} />
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 132 42"
-        fill="none"
-        aria-hidden="true"
-        className={`${hideWordmarkOnMobile ? 'hidden sm:block' : 'block'} ${
-          compact ? 'h-8 w-auto' : 'h-9 sm:h-10 w-auto'
-        }`}
-      >
-        <text
-          x="0"
-          y="23"
-          fontFamily='"Fraunces", Georgia, "Times New Roman", serif'
-          fontSize="22"
-          fontWeight="600"
-          letterSpacing="-0.01em"
+    <span className="inline-flex items-center gap-1.5 sm:gap-2.5 shrink-0 select-none">
+      <MamaCareIcon
+        className={
+          compact
+            ? 'w-8 h-8 sm:w-9 sm:h-9 shrink-0'
+            : 'w-8 h-8 sm:w-11 sm:h-11 shrink-0'
+        }
+      />
+      <span className="inline-flex flex-col leading-none">
+        <span
+          className={`font-display font-semibold tracking-[-0.01em] text-[#2C3E5C] dark:text-[#8FAACB] leading-none whitespace-nowrap ${
+            compact ? 'text-[19px] sm:text-[21px]' : 'text-[20px] sm:text-[22px]'
+          }`}
         >
-          <tspan className="fill-[#2C3E5C] dark:fill-[#FAF6F1]">Mama</tspan>
-          <tspan className="fill-[#C98582] dark:fill-[#D4918F]">Care</tspan>
-        </text>
-        <text
-          x="1"
-          y="37"
-          fontFamily='"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif'
-          fontSize="8.5"
-          fontWeight="600"
-          letterSpacing="0.28em"
-          className="fill-[#6B7F99] dark:fill-[#B5C7DC]"
+          MamaCare
+        </span>
+        <span
+          className={`${
+            hideWordmarkOnMobile ? 'hidden sm:block print:block' : 'block'
+          } font-sans text-[8.5px] font-semibold tracking-[0.28em] text-[#6B7F99] dark:text-[#B5C7DC] leading-none mt-1 whitespace-nowrap`}
         >
           UGANDA
-        </text>
-      </svg>
+        </span>
+      </span>
     </span>
   );
 }
