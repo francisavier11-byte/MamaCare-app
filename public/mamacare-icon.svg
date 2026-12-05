@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <style>
+    .mc-circle {
+      fill: #F4EEE7;
+      stroke: #E6DED5;
+      stroke-width: 1.5;
+    }
+    @media (prefers-color-scheme: dark) {
+      .mc-circle {
+        fill: #F4EEE7;
+        stroke: #6B7F99;
+        stroke-opacity: 0.45;
+      }
+    }
+  </style>
+  <circle class="mc-circle" cx="32" cy="32" r="30" />
+  <!-- Child figure (dusty rose #D4918F) nestled inside caregiver's embrace -->
+  <circle cx="39.5" cy="25.8" r="4.1" fill="#D4918F" />
+  <path
+    d="M34.4 35.4C34.4 32.1 44.4 32.1 44.4 35.6C44.4 38.8 41.9 40.5 39.2 40.5C36.4 40.5 34.4 38.7 34.4 35.4Z"
+    fill="#D4918F"
+  />
+  <!-- Caregiver figure (dusty navy #2C3E5C) with soft rounded arm wrapping around child -->
+  <circle cx="24.2" cy="19.2" r="5.3" fill="#2C3E5C" />
+  <path
+    d="M16.2 44.4C14.3 35.3 18.1 27.4 25.1 27.4C29.0 27.4 30.8 31.1 31.6 36.1C32.4 41.3 39.6 42.6 46.0 38.1C47.7 36.9 49.5 38.7 48.2 40.6C44.2 46.8 36.9 50.6 27.5 50.3C21.1 50.1 17.2 47.9 16.2 44.4Z"
+    fill="#2C3E5C"
+  />
+</svg>

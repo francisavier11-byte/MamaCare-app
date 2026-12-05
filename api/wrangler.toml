@@ -1,0 +1,32 @@
+name = "mamacare-uganda-api"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mamacare-uganda-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "PRIVATE_BUCKET"
+bucket_name = "mamacare-private-docs"
+
+[[r2_buckets]]
+binding = "PUBLIC_BUCKET"
+bucket_name = "mamacare-public-media"
+
+[vars]
+APP_URL = "https://mamacare.pages.dev"
+WHATSAPP_SUPPORT_NUMBER = "256700000000"
+ADMIN_EMAIL = "admin@mamacare.ug"
+RESEND_FROM_EMAIL = "MamaCare Uganda <noreply@mamacare.ug>"
+
+# Set secret values with `wrangler secret put`:
+# wrangler secret put RESEND_API_KEY
+# wrangler secret put AFRICASTALKING_API_KEY
+# wrangler secret put AFRICASTALKING_USERNAME
+# wrangler secret put FLW_SECRET_KEY
+# wrangler secret put FLW_WEBHOOK_HASH
+# wrangler secret put SESSION_SECRET

@@ -1,0 +1,509 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private MamaCare Uganda user account record stored under users/{userId}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching the document ID." },
+        "fullName": { "type": "string", "description": "User's legal full name." },
+        "email": { "type": "string", "format": "email", "description": "Account email address." },
+        "phone": { "type": "string", "description": "Normalized Ugandan phone number (+2567XXXXXXXX)." },
+        "phoneNumber": { "type": "string", "description": "Normalized Ugandan phone number (+2567XXXXXXXX)." },
+        "role": { "type": "string", "enum": ["family", "provider", "agency", "admin"] },
+        "consentsAccepted": { "type": "boolean" },
+        "acceptedTerms": { "type": "boolean" },
+        "acceptedSafetyRules": { "type": "boolean" },
+        "acceptedIdentityConsent": { "type": "boolean" },
+        "isVerified": { "type": "integer", "description": "1 when verified (families and admin 1, providers/agencies 0 until admin approval)." },
+        "status": { "type": "string", "enum": ["active", "suspended", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "phone",
+        "phoneNumber",
+        "role",
+        "consentsAccepted",
+        "acceptedTerms",
+        "acceptedSafetyRules",
+        "acceptedIdentityConsent",
+        "isVerified",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FamilyProfile": {
+      "title": "FamilyProfile",
+      "description": "Private family care preferences and home address.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "district": { "type": "string" },
+        "serviceArea": { "type": "string" },
+        "privateAddress": { "type": "string" },
+        "numberOfChildren": { "type": "integer" },
+        "youngestChildAgeMonths": { "type": "integer" },
+        "careNeeds": { "type": "string" },
+        "preferredLanguage": { "type": "string" },
+        "budgetMinUgx": { "type": "integer" },
+        "budgetMaxUgx": { "type": "integer" },
+        "preferredSchedule": { "type": "string" },
+        "specialRequirements": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "district", "createdAt", "updatedAt"]
+    },
+    "PublicProvider": {
+      "title": "PublicProvider",
+      "description": "Public discovery card and service details for MamaCare care providers (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "providerType": { "type": "string" },
+        "servicesOffered": { "type": "array" },
+        "bio": { "type": "string" },
+        "yearsExperience": { "type": "integer" },
+        "languages": { "type": "string" },
+        "district": { "type": "string" },
+        "serviceAreas": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "hourlyRateUgx": { "type": "integer" },
+        "dailyRateUgx": { "type": "integer" },
+        "overnightRateUgx": { "type": "integer" },
+        "liveInRateUgx": { "type": "integer" },
+        "babyAgesServed": { "type": "string" },
+        "overnightCapable": { "type": "boolean" },
+        "liveInCapable": { "type": "boolean" },
+        "emergencyCapable": { "type": "boolean" },
+        "averageRating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "completedBookingsCount": { "type": "integer" },
+        "agencyId": { "type": "string" },
+        "agencyName": { "type": "string" },
+        "badges": { "type": "array" },
+        "services": { "type": "array" },
+        "availability": { "type": "array" },
+        "isVerified": { "type": "integer" },
+        "verificationStatus": { "type": "string", "enum": ["draft", "pending", "approved", "rejected"] },
+        "status": { "type": "string", "enum": ["active", "suspended", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "providerType",
+        "district",
+        "isVerified",
+        "verificationStatus",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProviderPrivate": {
+      "title": "ProviderPrivate",
+      "description": "Private verification documents, payout MoMo details, and references for a provider.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "phoneVerified": { "type": "integer" },
+        "addressConfirmed": { "type": "integer" },
+        "payoutMomoNumber": { "type": "string" },
+        "payoutMomoNetwork": { "type": "string", "enum": ["", "MTN", "Airtel"] },
+        "documents": { "type": "array" },
+        "references": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt", "updatedAt"]
+    },
+    "AgencyProfile": {
+      "title": "AgencyProfile",
+      "description": "Private care agency profile, payout MoMo details, registration proof, and managed staff.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "district": { "type": "string" },
+        "serviceAreas": { "type": "string" },
+        "address": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "description": { "type": "string" },
+        "servicesOffered": { "type": "array" },
+        "dailyRateUgx": { "type": "integer" },
+        "payoutMomoNumber": { "type": "string" },
+        "payoutMomoNetwork": { "type": "string", "enum": ["", "MTN", "Airtel"] },
+        "verificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string" },
+        "documents": { "type": "array" },
+        "staff": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "district", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "PublicAgency": {
+      "title": "PublicAgency",
+      "description": "Public discovery card and service details for verified MamaCare partner agencies (zero PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "district": { "type": "string" },
+        "serviceAreas": { "type": "string" },
+        "description": { "type": "string" },
+        "servicesOffered": { "type": "array" },
+        "dailyRateUgx": { "type": "integer" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "status": { "type": "string", "enum": ["active", "suspended", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "district", "verificationStatus", "status", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Booking request and lifecycle record between a family and provider or agency.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "providerId": { "type": "string" },
+        "familyName": { "type": "string" },
+        "providerName": { "type": "string" },
+        "serviceId": { "type": "string" },
+        "serviceTitle": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "bookingType": { "type": "string", "enum": ["daytime", "overnight", "live_in", "emergency"] },
+        "date": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "unitPrice": { "type": "integer" },
+        "startAt": { "type": "string" },
+        "endAt": { "type": "string" },
+        "total": { "type": "integer" },
+        "totalAmount": { "type": "integer" },
+        "platformFee": { "type": "integer" },
+        "providerEarnings": { "type": "integer" },
+        "commissionAmount": { "type": "integer" },
+        "providerAmount": { "type": "integer" },
+        "commissionPercentUsed": { "type": "number" },
+        "depositAmount": { "type": "integer" },
+        "status": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "awaiting_confirmation", "paid_held", "paid_out", "confirmed", "rejected", "refunded"] },
+        "paymentRejectionReason": { "type": "string", "maxLength": 500 },
+        "payoutTransactionId": { "type": "string", "maxLength": 120 },
+        "payoutDate": { "type": "string", "format": "date-time" },
+        "serviceReceivedConfirmed": { "type": "boolean" },
+        "serviceReceivedAt": { "type": "string", "format": "date-time" },
+        "isQuickCare": { "type": "boolean" },
+        "guest": { "type": "boolean" },
+        "referenceCode": { "type": "string", "maxLength": 24 },
+        "startTime": { "type": "string", "maxLength": 20 },
+        "area": { "type": "string", "maxLength": 120 },
+        "landmark": { "type": "string", "maxLength": 200 },
+        "assignmentMode": { "type": "string", "enum": ["selected", "admin_assign", "assigned"] },
+        "quickCareVerificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "trackingHash": { "type": "string", "maxLength": 128 },
+        "rateLimitKey": { "type": "string", "maxLength": 128 },
+        "uidRateLimitKey": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "providerId", "serviceTitle", "date", "quantity", "unitPrice", "total", "totalAmount", "startAt", "endAt", "status", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "BookingMessage": {
+      "title": "BookingMessage",
+      "description": "In-app message between booking participants.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string" },
+        "familyId": { "type": "string" },
+        "providerId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "familyId", "providerId", "senderId", "body", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified parent review after booking completion.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string" },
+        "providerId": { "type": "string" },
+        "familyId": { "type": "string" },
+        "familyName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "providerId", "familyId", "rating", "comment", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Safety or conduct report submitted to MamaCare admins.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "bookingId": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "investigating", "resolved", "dismissed"] },
+        "adminNotes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notification item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "link": { "type": "string" },
+        "isRead": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "isRead", "createdAt"]
+    },
+    "PlatformSetting": {
+      "title": "PlatformSetting",
+      "description": "Global platform configuration (commission, verification fee, support phone).",
+      "type": "object",
+      "properties": {
+        "commissionRatePercent": { "type": "number" },
+        "verificationFeeUgx": { "type": "integer" },
+        "verificationFeeEnabled": { "type": "boolean" },
+        "whatsappSupportNumber": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commissionRatePercent", "verificationFeeUgx", "verificationFeeEnabled", "updatedAt"]
+    },
+    "PaymentSetting": {
+      "title": "PaymentSetting",
+      "description": "Manual and future gateway payment configuration stored at settings/payments.",
+      "type": "object",
+      "properties": {
+        "commissionPercent": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["manual", "pesapal", "flutterwave"] },
+        "platformMomoNumber": { "type": "string" },
+        "platformMomoName": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commissionPercent", "paymentMode", "platformMomoNumber", "platformMomoName", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Manual or gateway mobile money payment submission tied to a booking.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string" },
+        "familyId": { "type": "string" },
+        "providerId": { "type": "string" },
+        "amount": { "type": "integer" },
+        "currency": { "type": "string" },
+        "paymentMode": { "type": "string", "enum": ["manual", "pesapal", "flutterwave"] },
+        "network": { "type": "string", "enum": ["MTN", "Airtel"] },
+        "payerPhone": { "type": "string" },
+        "transactionId": { "type": "string", "maxLength": 120 },
+        "gatewayReference": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["awaiting_confirmation", "confirmed", "rejected", "refunded"] },
+        "guest": { "type": "boolean" },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "familyId", "providerId", "amount", "currency", "paymentMode", "network", "payerPhone", "transactionId", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetId": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "action", "createdAt"]
+    },
+    "QuickCareVerification": {
+      "title": "QuickCareVerification",
+      "description": "Private Quick Care guest verification files, consent, GPS coordinates, and email visible only to the guest and admin.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "familyId": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 120 },
+        "guestPhone": { "type": "string", "maxLength": 25 },
+        "guestEmail": { "type": "string", "maxLength": 200 },
+        "district": { "type": "string", "maxLength": 80 },
+        "area": { "type": "string", "maxLength": 120 },
+        "landmark": { "type": "string", "maxLength": 200 },
+        "gpsLat": { "type": "number" },
+        "gpsLng": { "type": "number" },
+        "gpsAccuracyMeters": { "type": "number" },
+        "photoPath": { "type": "string", "maxLength": 300 },
+        "photoFileName": { "type": "string", "maxLength": 200 },
+        "photoContentType": { "type": "string", "maxLength": 60 },
+        "idPath": { "type": "string", "maxLength": 300 },
+        "idFileName": { "type": "string", "maxLength": 200 },
+        "idContentType": { "type": "string", "maxLength": 60 },
+        "consentAccepted": { "type": "boolean" },
+        "safetyConsentsAccepted": { "type": "boolean" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "familyId", "photoPath", "idPath", "consentAccepted", "safetyConsentsAccepted", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "QuickCareTracking": {
+      "title": "QuickCareTracking",
+      "description": "Non-PII booking status snapshot keyed by SHA-256 hash of reference code and normalized phone number.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "familyId": { "type": "string", "maxLength": 128 },
+        "providerId": { "type": "string", "maxLength": 128 },
+        "referenceCode": { "type": "string", "maxLength": 24 },
+        "serviceTitle": { "type": "string", "maxLength": 200 },
+        "date": { "type": "string", "maxLength": 32 },
+        "startTime": { "type": "string", "maxLength": 20 },
+        "quantity": { "type": "integer" },
+        "totalAmount": { "type": "integer" },
+        "area": { "type": "string", "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 80 },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "maxLength": 40 },
+        "paymentStatus": { "type": "string", "maxLength": 40 },
+        "paymentRejectionReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "familyId", "providerId", "referenceCode", "serviceTitle", "date", "quantity", "totalAmount", "status", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "QuickCareRateLimit": {
+      "title": "QuickCareRateLimit",
+      "description": "Per-phone daily Quick Care booking counter keyed by SHA-256 hash (zero PII).",
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer" },
+        "dateKey": { "type": "string", "maxLength": 12 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["count", "dateKey", "updatedAt"]
+    },
+    "QuickCareUidRateLimit": {
+      "title": "QuickCareUidRateLimit",
+      "description": "Per-guest-UID daily Quick Care booking counter (max 3/day).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "count": { "type": "integer" },
+        "dateKey": { "type": "string", "maxLength": 12 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "count", "dateKey", "updatedAt"]
+    }
+  },
+  "auth": {
+    "providers": ["email", "anonymous"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles indexed by Firebase UID."
+    },
+    "/familyProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/FamilyProfile" },
+      "description": "Private family care preferences and addresses."
+    },
+    "/publicProviders/{providerId}": {
+      "schema": { "$ref": "#/entities/PublicProvider" },
+      "description": "Public discovery cards and service rates for verified providers."
+    },
+    "/providerPrivate/{providerId}": {
+      "schema": { "$ref": "#/entities/ProviderPrivate" },
+      "description": "Private verification documents and personal references."
+    },
+    "/agencies/{agencyId}": {
+      "schema": { "$ref": "#/entities/AgencyProfile" },
+      "description": "Private care agency profiles, payout MoMo details, and managed staff rosters."
+    },
+    "/publicAgencies/{agencyId}": {
+      "schema": { "$ref": "#/entities/PublicAgency" },
+      "description": "Public discovery profiles for verified MamaCare care agencies (zero PII)."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Bookings between families and verified providers."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Manual Mobile Money and future payment gateway transaction records."
+    },
+    "/bookingMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/BookingMessage" },
+      "description": "Booking-scoped chat messages."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Verified parent reviews."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Safety reports and emergency triggers."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app notifications per user."
+    },
+    "/platformSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSetting" },
+      "description": "Platform commission and fee settings."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PaymentSetting" },
+      "description": "Payment settings including settings/payments."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Admin audit trail."
+    },
+    "/quickCareVerifications/{bookingId}": {
+      "schema": { "$ref": "#/entities/QuickCareVerification" },
+      "description": "Private Quick Care ID/photo verification records accessible only to owning guest and admin."
+    },
+    "/quickCareTracking/{trackId}": {
+      "schema": { "$ref": "#/entities/QuickCareTracking" },
+      "description": "Hash-keyed non-PII Quick Care booking status records for /track lookup."
+    },
+    "/quickCareRateLimits/{rateKey}": {
+      "schema": { "$ref": "#/entities/QuickCareRateLimit" },
+      "description": "Hash-keyed daily booking counter per phone number (max 3/day)."
+    },
+    "/quickCareUidRateLimits/{uidRateKey}": {
+      "schema": { "$ref": "#/entities/QuickCareUidRateLimit" },
+      "description": "UID-keyed daily Quick Care booking counter (max 3/day)."
+    }
+  }
+}

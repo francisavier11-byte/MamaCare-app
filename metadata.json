@@ -1,0 +1,6 @@
+{
+  "name": "MamaCare Uganda",
+  "description": "Trusted marketplace connecting families in Kampala, Wakiso, and Mukono with verified newborn care specialists, nannies, postpartum doulas, maternity nurses, and care agencies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

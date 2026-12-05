@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+:root {
+  --mc-primary: #2C3E5C;
+  --mc-soft-blue: #6E8FB3;
+  --mc-light-blue: #E4ECF4;
+  --mc-accent: #D4918F;
+  --mc-light-blush: #F6E6E3;
+  --mc-gold: #E3C07A;
+  --mc-bg: #FAF6F1;
+  --mc-text: #2C3E5C;
+  --mc-muted: #6B7385;
+  --mc-border: #E6DED5;
+}
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-mc-primary: #2C3E5C;
+  --color-mc-soft-blue: #6E8FB3;
+  --color-mc-light-blue: #E4ECF4;
+  --color-mc-accent: #D4918F;
+  --color-mc-light-blush: #F6E6E3;
+  --color-mc-gold: #E3C07A;
+  --color-mc-bg: #FAF6F1;
+  --color-mc-text: #2C3E5C;
+  --color-mc-muted: #6B7385;
+  --color-mc-border: #E6DED5;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    background-color: var(--mc-bg);
+    color: var(--mc-text);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    overflow-x: clip;
+    background-color: var(--mc-bg);
+    color: var(--mc-text);
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  button, a, input, select, textarea {
+    outline-offset: 2px;
+  }
+
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--mc-soft-blue);
+  }
+
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.home-landing {
+  font-family: "DM Sans", var(--font-sans);
+  background-color: var(--mc-bg);
+  color: var(--mc-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #mamacare-printable-receipt,
+  #mamacare-printable-receipt * {
+    visibility: visible !important;
+  }
+
+  #mamacare-printable-receipt {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 24px !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #2C3E5C !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
+

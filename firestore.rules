@@ -1,0 +1,975 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Default Deny Catch-All Safety Net
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Only the designated admin email may hold admin access. No one else can become admin.
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == 'mukiibijohnpaul98@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isValidUgPhone(phone) {
+      return phone is string && phone.matches('^(\\+2567[0-9]{8}|07[0-9]{8})$');
+    }
+
+    function isValidParticipantPhone(phone) {
+      return isValidUgPhone(phone) || phone == '+256700000000';
+    }
+
+    function isParticipant(data) {
+      return isSignedIn() && (
+        data.familyId == request.auth.uid ||
+        data.providerId == request.auth.uid
+      );
+    }
+
+    // =========================================================================
+    // Startup Connectivity Check Document
+    // =========================================================================
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    // =========================================================================
+    // Admin Lookup Marker Collection (Restricted Strictly to Designated Admin)
+    // =========================================================================
+    match /admins/{adminId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(adminId) && adminId == request.auth.uid;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // =========================================================================
+    // Users (PII-Isolated Private Account Records)
+    // =========================================================================
+    match /users/{userId} {
+      function validUserCreate() {
+        let d = incoming();
+        return isValidId(userId) &&
+          d.keys().hasAll([
+            'uid', 'fullName', 'email', 'phone', 'phoneNumber', 'role',
+            'consentsAccepted', 'acceptedTerms', 'acceptedSafetyRules', 'acceptedIdentityConsent',
+            'isVerified', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          d.keys().hasOnly([
+            'uid', 'fullName', 'email', 'phone', 'phoneNumber', 'role',
+            'consentsAccepted', 'acceptedTerms', 'acceptedSafetyRules', 'acceptedIdentityConsent',
+            'isVerified', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          d.uid == userId &&
+          isStr(d.fullName, 2, 120) &&
+          isStr(d.email, 3, 200) &&
+          isValidParticipantPhone(d.phone) &&
+          d.phone == d.phoneNumber &&
+          ((d.role in ['family', 'provider', 'agency'] && !isAdmin()) || (d.role == 'admin' && isAdmin())) &&
+          d.consentsAccepted == true &&
+          d.acceptedTerms == true &&
+          d.acceptedSafetyRules == true &&
+          d.acceptedIdentityConsent == true &&
+          ((d.role in ['family', 'admin'] && d.isVerified == 1) || (d.role in ['provider', 'agency'] && d.isVerified == 0)) &&
+          d.status == 'active' &&
+          d.createdAt == request.time &&
+          d.updatedAt == request.time;
+      }
+
+      function validUserUpdateCommon() {
+        let d = incoming();
+        let prev = existing();
+        return isValidId(userId) &&
+          d.uid == prev.uid &&
+          d.email == prev.email &&
+          isStr(d.fullName, 2, 120) &&
+          d.status in ['active', 'suspended', 'removed'] &&
+          d.createdAt == prev.createdAt &&
+          d.updatedAt == request.time;
+      }
+
+      function validUserSelfUpdate() {
+        let d = incoming();
+        let prev = existing();
+        return d.diff(prev).affectedKeys().hasOnly(['fullName', 'phone', 'phoneNumber', 'status', 'updatedAt']) &&
+          isValidUgPhone(d.phone) &&
+          d.phone == d.phoneNumber &&
+          (d.status == prev.status || d.status == 'removed') &&
+          d.role == prev.role &&
+          d.isVerified == prev.isVerified;
+      }
+
+      function validAdminUserUpdate() {
+        let d = incoming();
+        let prev = existing();
+        return isAdmin() &&
+          d.diff(prev).affectedKeys().hasOnly([
+            'role', 'isVerified', 'status', 'fullName', 'phone', 'phoneNumber', 'updatedAt'
+          ]) &&
+          (d.role in ['family', 'provider', 'agency'] || (d.role == 'admin' && userId == request.auth.uid));
+      }
+
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isOwner(userId) && validUserCreate();
+      allow update: if validUserUpdateCommon() && (
+        validAdminUserUpdate() ||
+        (isOwner(userId) && validUserSelfUpdate())
+      );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // =========================================================================
+    // Family Profiles (Private Home Address & Care Preferences)
+    // =========================================================================
+    match /familyProfiles/{userId} {
+      function validFamilyDoc(d) {
+        return isValidId(userId) &&
+          d.keys().hasAll(['uid', 'district', 'createdAt', 'updatedAt']) &&
+          d.keys().hasOnly([
+            'uid', 'district', 'serviceArea', 'privateAddress',
+            'numberOfChildren', 'youngestChildAgeMonths', 'careNeeds',
+            'preferredLanguage', 'budgetMinUgx', 'budgetMaxUgx',
+            'preferredSchedule', 'specialRequirements', 'createdAt', 'updatedAt'
+          ]) &&
+          d.uid == userId &&
+          isStr(d.district, 2, 80) &&
+          isOptStr(d.get('serviceArea', null), 200) &&
+          isOptStr(d.get('privateAddress', null), 300) &&
+          isOptStr(d.get('careNeeds', null), 2000) &&
+          isOptStr(d.get('preferredLanguage', null), 60) &&
+          isOptStr(d.get('preferredSchedule', null), 300) &&
+          isOptStr(d.get('specialRequirements', null), 2000);
+      }
+
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isOwner(userId) && validFamilyDoc(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if validFamilyDoc(incoming()) && (isOwner(userId) || isAdmin()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // =========================================================================
+    // Public Providers (Verified Discovery Profiles — Zero PII)
+    // =========================================================================
+    match /publicProviders/{providerId} {
+      function isPubliclyListed() {
+        return existing().verificationStatus == 'approved' &&
+          existing().isVerified == 1 &&
+          existing().status == 'active';
+      }
+
+      function validProviderCreate() {
+        let d = incoming();
+        return isValidId(providerId) &&
+          d.keys().hasAll([
+            'uid', 'fullName', 'providerType', 'district',
+            'isVerified', 'verificationStatus', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          d.keys().hasOnly([
+            'uid', 'fullName', 'providerType', 'servicesOffered', 'bio', 'yearsExperience',
+            'languages', 'district', 'serviceAreas', 'photoUrl',
+            'hourlyRateUgx', 'dailyRateUgx', 'overnightRateUgx', 'liveInRateUgx',
+            'babyAgesServed', 'overnightCapable', 'liveInCapable', 'emergencyCapable',
+            'averageRating', 'reviewCount', 'completedBookingsCount',
+            'agencyId', 'agencyName', 'badges', 'services', 'availability',
+            'isVerified', 'verificationStatus', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          d.uid == providerId &&
+          isStr(d.fullName, 2, 120) &&
+          isStr(d.providerType, 2, 60) &&
+          isStr(d.district, 2, 80) &&
+          (!('servicesOffered' in d) || (d.servicesOffered is list && d.servicesOffered.size() <= 10)) &&
+          d.isVerified == 0 &&
+          d.verificationStatus == 'draft' &&
+          d.status == 'active' &&
+          d.createdAt == request.time &&
+          d.updatedAt == request.time;
+      }
+
+      function validProviderCommonUpdate() {
+        let d = incoming();
+        let prev = existing();
+        return isValidId(providerId) &&
+          d.uid == prev.uid &&
+          isStr(d.fullName, 2, 120) &&
+          isStr(d.providerType, 2, 60) &&
+          isStr(d.district, 2, 80) &&
+          isOptStr(d.get('bio', null), 5000) &&
+          (!('servicesOffered' in d) || (d.servicesOffered is list && d.servicesOffered.size() <= 10)) &&
+          d.createdAt == prev.createdAt &&
+          d.updatedAt == request.time;
+      }
+
+      function validProviderSelfUpdate() {
+        let d = incoming();
+        let prev = existing();
+        return d.diff(prev).affectedKeys().hasOnly([
+            'fullName', 'providerType', 'servicesOffered', 'bio', 'yearsExperience', 'languages',
+            'district', 'serviceAreas', 'photoUrl', 'hourlyRateUgx', 'dailyRateUgx',
+            'overnightRateUgx', 'liveInRateUgx', 'babyAgesServed', 'overnightCapable',
+            'liveInCapable', 'emergencyCapable', 'services', 'availability',
+            'verificationStatus', 'updatedAt'
+          ]) &&
+          (d.verificationStatus == prev.verificationStatus || d.verificationStatus in ['draft', 'pending']) &&
+          d.isVerified == prev.isVerified &&
+          d.badges == prev.badges &&
+          d.averageRating == prev.averageRating &&
+          d.reviewCount == prev.reviewCount &&
+          d.completedBookingsCount == prev.completedBookingsCount &&
+          d.status == prev.status;
+      }
+
+      allow get: if isPubliclyListed() || isOwner(providerId) || isAdmin();
+      allow list: if isPubliclyListed() || isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isOwner(providerId) && validProviderCreate();
+      allow update: if validProviderCommonUpdate() && (
+        isAdmin() ||
+        (isOwner(providerId) && validProviderSelfUpdate())
+      );
+      allow delete: if isAdmin() && isValidId(providerId);
+    }
+
+    // =========================================================================
+    // Provider Private Verification & Payout Data (Docs, References, MoMo)
+    // =========================================================================
+    match /providerPrivate/{providerId} {
+      function validProviderPrivateDoc(d) {
+        return isValidId(providerId) &&
+          d.keys().hasAll(['uid', 'createdAt', 'updatedAt']) &&
+          d.keys().hasOnly([
+            'uid', 'phoneVerified', 'addressConfirmed',
+            'payoutMomoNumber', 'payoutMomoNetwork',
+            'documents', 'references', 'createdAt', 'updatedAt'
+          ]) &&
+          d.uid == providerId &&
+          (!('payoutMomoNumber' in d) || d.payoutMomoNumber == '' || isValidUgPhone(d.payoutMomoNumber)) &&
+          (!('payoutMomoNetwork' in d) || d.payoutMomoNetwork in ['', 'MTN', 'Airtel']) &&
+          (!('documents' in d) || (d.documents is list && d.documents.size() <= 30)) &&
+          (!('references' in d) || (d.references is list && d.references.size() <= 10));
+      }
+
+      allow get: if isOwner(providerId) || isAdmin();
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isOwner(providerId) && validProviderPrivateDoc(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if validProviderPrivateDoc(incoming()) && (
+        isAdmin() ||
+        (isOwner(providerId) && incoming().diff(existing()).affectedKeys().hasOnly([
+          'phoneVerified', 'addressConfirmed', 'payoutMomoNumber', 'payoutMomoNetwork',
+          'documents', 'references', 'updatedAt'
+        ]))
+      ) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(providerId);
+    }
+
+    // =========================================================================
+    // Agencies (Private Agency Records + Payout MoMo + Staff Roster)
+    // =========================================================================
+    match /agencies/{agencyId} {
+      function validAgencyDoc(d) {
+        return isValidId(agencyId) &&
+          d.keys().hasAll(['uid', 'name', 'district', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+          d.keys().hasOnly([
+            'uid', 'name', 'registrationNumber', 'district', 'serviceAreas',
+            'address', 'contactPerson', 'contactPhone', 'description',
+            'servicesOffered', 'dailyRateUgx', 'payoutMomoNumber', 'payoutMomoNetwork',
+            'verificationStatus', 'rejectionReason', 'documents', 'staff',
+            'createdAt', 'updatedAt'
+          ]) &&
+          d.uid == agencyId &&
+          isStr(d.name, 2, 120) &&
+          isStr(d.district, 2, 80) &&
+          isOptStr(d.get('serviceAreas', null), 300) &&
+          isOptStr(d.get('address', null), 300) &&
+          isOptStr(d.get('description', null), 5000) &&
+          (!('servicesOffered' in d) || (d.servicesOffered is list && d.servicesOffered.size() <= 10)) &&
+          (!('dailyRateUgx' in d) || (d.dailyRateUgx is number && d.dailyRateUgx >= 0 && d.dailyRateUgx <= 100000000)) &&
+          (!('payoutMomoNumber' in d) || d.payoutMomoNumber == '' || isValidUgPhone(d.payoutMomoNumber)) &&
+          (!('payoutMomoNetwork' in d) || d.payoutMomoNetwork in ['', 'MTN', 'Airtel']) &&
+          d.verificationStatus in ['pending', 'approved', 'rejected'];
+      }
+
+      allow get: if isOwner(agencyId) || isAdmin();
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isOwner(agencyId) && validAgencyDoc(incoming()) &&
+        incoming().verificationStatus == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if validAgencyDoc(incoming()) && (
+        isAdmin() ||
+        (isOwner(agencyId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'registrationNumber', 'district', 'serviceAreas', 'address',
+            'contactPerson', 'contactPhone', 'description', 'servicesOffered',
+            'dailyRateUgx', 'payoutMomoNumber', 'payoutMomoNetwork', 'documents', 'staff', 'updatedAt'
+          ]) &&
+          incoming().verificationStatus == existing().verificationStatus)
+      ) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(agencyId);
+    }
+
+    // =========================================================================
+    // Public Agencies (Verified Discovery Profiles — Zero PII)
+    // =========================================================================
+    match /publicAgencies/{agencyId} {
+      function isPubliclyListedAgency() {
+        return existing().verificationStatus == 'approved' && existing().status == 'active';
+      }
+
+      function validPublicAgencyDoc(d) {
+        return isValidId(agencyId) &&
+          d.keys().hasAll(['uid', 'name', 'district', 'verificationStatus', 'status', 'createdAt', 'updatedAt']) &&
+          d.keys().hasOnly([
+            'uid', 'name', 'district', 'serviceAreas', 'description',
+            'servicesOffered', 'dailyRateUgx', 'verificationStatus', 'status',
+            'createdAt', 'updatedAt'
+          ]) &&
+          d.uid == agencyId &&
+          isStr(d.name, 2, 120) &&
+          isStr(d.district, 2, 80) &&
+          isOptStr(d.get('serviceAreas', null), 300) &&
+          isOptStr(d.get('description', null), 5000) &&
+          (!('servicesOffered' in d) || (d.servicesOffered is list && d.servicesOffered.size() <= 10)) &&
+          (!('dailyRateUgx' in d) || (d.dailyRateUgx is number && d.dailyRateUgx >= 0 && d.dailyRateUgx <= 100000000)) &&
+          d.verificationStatus in ['pending', 'approved', 'rejected'] &&
+          d.status in ['active', 'suspended', 'removed'];
+      }
+
+      allow get: if isPubliclyListedAgency() || isOwner(agencyId) || isAdmin();
+      allow list: if isPubliclyListedAgency() || isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isOwner(agencyId) && validPublicAgencyDoc(incoming()) &&
+        incoming().verificationStatus == 'pending' &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if validPublicAgencyDoc(incoming()) && (
+        isAdmin() ||
+        (isOwner(agencyId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'district', 'serviceAreas', 'description',
+            'servicesOffered', 'dailyRateUgx', 'updatedAt'
+          ]) &&
+          incoming().verificationStatus == existing().verificationStatus &&
+          incoming().status == existing().status)
+      ) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(agencyId);
+    }
+
+    // =========================================================================
+    // Bookings (Strict Participant & Admin Isolation)
+    // =========================================================================
+    match /bookings/{bookingId} {
+      function validBookingCommon(d) {
+        return isValidId(bookingId) &&
+          isStr(d.familyId, 1, 128) &&
+          isStr(d.providerId, 1, 128) &&
+          isStr(d.serviceTitle, 1, 200) &&
+          d.totalAmount is number &&
+          d.totalAmount >= 0 &&
+          (!('total' in d) || (d.total is int && d.total > 0 && d.total == d.totalAmount)) &&
+          (!('quantity' in d) || (d.quantity is int && d.quantity >= 1 && d.quantity <= 90)) &&
+          (!('unitPrice' in d) || (d.unitPrice is int && d.unitPrice >= 0)) &&
+          (!('date' in d) || isStr(d.date, 8, 32)) &&
+          (!('commissionAmount' in d) || (d.commissionAmount is int && d.commissionAmount >= 0)) &&
+          (!('providerAmount' in d) || (d.providerAmount is int && d.providerAmount >= 0)) &&
+          (!('commissionPercentUsed' in d) || (d.commissionPercentUsed is number && d.commissionPercentUsed >= 0 && d.commissionPercentUsed <= 40)) &&
+          (!('paymentRejectionReason' in d) || isOptStr(d.paymentRejectionReason, 500)) &&
+          (!('payoutTransactionId' in d) || isOptStr(d.payoutTransactionId, 120)) &&
+          (!('serviceReceivedConfirmed' in d) || d.serviceReceivedConfirmed is bool) &&
+          (!('paymentStatus' in d) || d.paymentStatus in [
+            'unpaid', 'awaiting_confirmation', 'paid_held', 'paid_out',
+            'confirmed', 'rejected', 'refunded'
+          ]) &&
+          (!('history' in d) || (d.history is list && d.history.size() <= 100)) &&
+          (!('payments' in d) || (d.payments is list && d.payments.size() <= 20)) &&
+          (!('isQuickCare' in d) || d.isQuickCare is bool) &&
+          (!('guest' in d) || d.guest is bool) &&
+          (!('referenceCode' in d) || isStr(d.referenceCode, 4, 24)) &&
+          (!('startTime' in d) || isOptStr(d.get('startTime', null), 20)) &&
+          (!('area' in d) || isOptStr(d.get('area', null), 120)) &&
+          (!('landmark' in d) || isOptStr(d.get('landmark', null), 200)) &&
+          (!('assignmentMode' in d) || d.assignmentMode in ['selected', 'admin_assign', 'assigned']) &&
+          (!('quickCareVerificationStatus' in d) || d.quickCareVerificationStatus in ['pending', 'approved', 'rejected']) &&
+          (!('trackingHash' in d) || isValidId(d.trackingHash)) &&
+          (!('rateLimitKey' in d) || isValidId(d.rateLimitKey)) &&
+          (!('uidRateLimitKey' in d) || (d.uidRateLimitKey is string && d.uidRateLimitKey.size() <= 160)) &&
+          d.status in [
+            'requested', 'accepted', 'awaiting_payment', 'confirmed',
+            'in_progress', 'completed', 'declined', 'cancelled', 'refunded'
+          ];
+      }
+
+      function validBookingCreate(d) {
+        let isQuick = d.get('isQuickCare', false) == true;
+        return validBookingCommon(d) &&
+          d.familyId == request.auth.uid &&
+          d.providerId != request.auth.uid &&
+          isStr(d.date, 8, 32) &&
+          d.quantity is int &&
+          d.quantity >= 1 &&
+          d.quantity <= 90 &&
+          d.unitPrice is int &&
+          d.unitPrice > 0 &&
+          d.total is int &&
+          d.total > 0 &&
+          d.total == d.unitPrice * d.quantity &&
+          d.totalAmount == d.total &&
+          !('commissionAmount' in d) &&
+          !('providerAmount' in d) &&
+          !('commissionPercentUsed' in d) &&
+          !('payoutTransactionId' in d) &&
+          !('payoutDate' in d) &&
+          d.status == 'requested' &&
+          d.contactUnlocked == false &&
+          d.payments is list &&
+          d.history is list &&
+          d.history.size() <= 5 &&
+          d.createdAt == request.time &&
+          d.updatedAt == request.time &&
+          (
+            (
+              !isQuick &&
+              d.paymentStatus == 'unpaid' &&
+              d.payments.size() == 0 &&
+              (
+                exists(/databases/$(database)/documents/publicProviders/$(d.providerId)) ||
+                exists(/databases/$(database)/documents/publicAgencies/$(d.providerId))
+              )
+            ) ||
+            (
+              isQuick &&
+              d.get('guest', false) == true &&
+              d.paymentStatus == 'awaiting_confirmation' &&
+              d.payments.size() <= 1 &&
+              isStr(d.referenceCode, 4, 24) &&
+              d.referenceCode.matches('^MC-[A-Z0-9]{4,12}$') &&
+              isValidId(d.trackingHash) &&
+              isValidId(d.rateLimitKey) &&
+              d.uidRateLimitKey is string &&
+              d.uidRateLimitKey.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+              (
+                d.providerId == 'unassigned' ||
+                exists(/databases/$(database)/documents/publicProviders/$(d.providerId)) ||
+                exists(/databases/$(database)/documents/publicAgencies/$(d.providerId))
+              ) &&
+              existsAfter(/databases/$(database)/documents/quickCareVerifications/$(bookingId)) &&
+              existsAfter(/databases/$(database)/documents/quickCareTracking/$(d.trackingHash)) &&
+              getAfter(/databases/$(database)/documents/quickCareRateLimits/$(d.rateLimitKey)).data.count <= 3 &&
+              getAfter(/databases/$(database)/documents/quickCareUidRateLimits/$(d.uidRateLimitKey)).data.count <= 3
+            )
+          );
+      }
+
+      function validParticipantBookingUpdate(d, prev) {
+        let changed = d.diff(prev).affectedKeys();
+        let statusChanged = d.status != prev.status;
+        let payStatusChanged = d.get('paymentStatus', 'unpaid') != prev.get('paymentStatus', 'unpaid');
+        let serviceConfirmChanged = d.get('serviceReceivedConfirmed', false) != prev.get('serviceReceivedConfirmed', false) ||
+          d.get('serviceReceivedAt', null) != prev.get('serviceReceivedAt', null);
+        return isParticipant(prev) &&
+          changed.hasOnly([
+            'status', 'paymentStatus', 'payments', 'declineReason', 'history',
+            'serviceReceivedConfirmed', 'serviceReceivedAt', 'updatedAt'
+          ]) &&
+          d.get('unitPrice', null) == prev.get('unitPrice', null) &&
+          d.get('quantity', null) == prev.get('quantity', null) &&
+          d.get('platformFee', null) == prev.get('platformFee', null) &&
+          d.get('providerEarnings', null) == prev.get('providerEarnings', null) &&
+          d.get('commissionAmount', null) == prev.get('commissionAmount', null) &&
+          d.get('providerAmount', null) == prev.get('providerAmount', null) &&
+          d.get('commissionPercentUsed', null) == prev.get('commissionPercentUsed', null) &&
+          (!(d.payments != prev.payments) || prev.familyId == request.auth.uid) &&
+          !(prev.status in ['declined', 'cancelled', 'refunded']) &&
+          (!(prev.status == 'completed') || (
+            !statusChanged &&
+            !payStatusChanged &&
+            changed.hasOnly(['serviceReceivedConfirmed', 'serviceReceivedAt', 'history', 'updatedAt'])
+          )) &&
+          (!statusChanged || (
+            !(d.status in ['confirmed', 'refunded']) &&
+            (!(d.status in ['accepted', 'declined', 'in_progress']) || prev.providerId == request.auth.uid) &&
+            (!(d.status == 'completed') || (
+              prev.providerId == request.auth.uid &&
+              prev.get('paymentStatus', 'unpaid') in ['paid_held', 'confirmed'] &&
+              prev.status in ['accepted', 'confirmed', 'in_progress']
+            ))
+          )) &&
+          (!payStatusChanged || (
+            prev.familyId == request.auth.uid &&
+            (prev.status in ['accepted', 'awaiting_payment'] || prev.get('isQuickCare', false) == true) &&
+            prev.get('paymentStatus', 'unpaid') in ['unpaid', 'rejected'] &&
+            d.paymentStatus == 'awaiting_confirmation'
+          )) &&
+          (!serviceConfirmChanged || (
+            prev.familyId == request.auth.uid &&
+            prev.get('paymentStatus', 'unpaid') in ['paid_held', 'paid_out', 'confirmed'] &&
+            d.serviceReceivedConfirmed == true &&
+            d.serviceReceivedAt == request.time
+          ));
+      }
+
+      function validAdminBookingUpdate(d, prev) {
+        return isAdmin() &&
+          (!('payoutDate' in d) || d.payoutDate == null || d.payoutDate == request.time || d.payoutDate == prev.get('payoutDate', null)) &&
+          (!(d.get('paymentStatus', 'unpaid') == 'paid_out') || (
+            prev.status == 'completed' &&
+            isStr(d.payoutTransactionId, 3, 120)
+          ));
+      }
+
+      allow get: if isParticipant(existing()) || isAdmin();
+      allow list: if isAdmin() || isParticipant(existing());
+      allow create: if isSignedIn() && validBookingCreate(incoming());
+      allow update: if validBookingCommon(incoming()) && (
+        validAdminBookingUpdate(incoming(), existing()) ||
+        validParticipantBookingUpdate(incoming(), existing())
+      ) &&
+        incoming().familyId == existing().familyId &&
+        (
+          incoming().providerId == existing().providerId ||
+          (isAdmin() && existing().get('isQuickCare', false) == true)
+        ) &&
+        incoming().totalAmount == existing().totalAmount &&
+        (!('total' in existing()) || incoming().total == existing().total) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // =========================================================================
+    // Payments (Manual Mobile Money & Future Gateway Transactions — Family & Admin)
+    // =========================================================================
+    match /payments/{paymentId} {
+      function validPaymentDoc(d) {
+        return isValidId(paymentId) &&
+          d.keys().hasAll([
+            'bookingId', 'familyId', 'providerId', 'amount', 'currency',
+            'paymentMode', 'network', 'payerPhone', 'transactionId',
+            'gatewayReference', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          d.keys().hasOnly([
+            'bookingId', 'familyId', 'providerId', 'amount', 'currency',
+            'paymentMode', 'network', 'payerPhone', 'transactionId',
+            'gatewayReference', 'status', 'guest', 'rejectionReason', 'createdAt', 'updatedAt'
+          ]) &&
+          isStr(d.bookingId, 1, 128) &&
+          isStr(d.familyId, 1, 128) &&
+          isStr(d.providerId, 1, 128) &&
+          d.amount is int &&
+          d.amount > 0 &&
+          d.currency == 'UGX' &&
+          d.paymentMode in ['manual', 'pesapal', 'flutterwave'] &&
+          d.network in ['MTN', 'Airtel'] &&
+          isValidUgPhone(d.payerPhone) &&
+          isStr(d.transactionId, 3, 120) &&
+          isOptStr(d.gatewayReference, 200) &&
+          (!('guest' in d) || d.guest is bool) &&
+          (!('rejectionReason' in d) || isOptStr(d.rejectionReason, 500)) &&
+          d.status in ['awaiting_confirmation', 'confirmed', 'rejected', 'refunded'];
+      }
+
+      function existingParentBookingMatches(d) {
+        return exists(/databases/$(database)/documents/bookings/$(d.bookingId)) &&
+          get(/databases/$(database)/documents/bookings/$(d.bookingId)).data.familyId == request.auth.uid &&
+          get(/databases/$(database)/documents/bookings/$(d.bookingId)).data.providerId == d.providerId &&
+          (
+            get(/databases/$(database)/documents/bookings/$(d.bookingId)).data.status in ['accepted', 'awaiting_payment'] ||
+            get(/databases/$(database)/documents/bookings/$(d.bookingId)).data.get('isQuickCare', false) == true
+          ) &&
+          get(/databases/$(database)/documents/bookings/$(d.bookingId)).data.get('paymentStatus', 'unpaid') in ['unpaid', 'rejected'] &&
+          (
+            get(/databases/$(database)/documents/bookings/$(d.bookingId)).data.get('total', 0) == d.amount ||
+            get(/databases/$(database)/documents/bookings/$(d.bookingId)).data.totalAmount == d.amount
+          );
+      }
+
+      function quickCareBatchParentMatches(d) {
+        return d.get('guest', false) == true &&
+          existsAfter(/databases/$(database)/documents/bookings/$(d.bookingId)) &&
+          getAfter(/databases/$(database)/documents/bookings/$(d.bookingId)).data.get('isQuickCare', false) == true &&
+          getAfter(/databases/$(database)/documents/bookings/$(d.bookingId)).data.get('guest', false) == true &&
+          getAfter(/databases/$(database)/documents/bookings/$(d.bookingId)).data.familyId == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/bookings/$(d.bookingId)).data.providerId == d.providerId &&
+          getAfter(/databases/$(database)/documents/bookings/$(d.bookingId)).data.status == 'requested' &&
+          getAfter(/databases/$(database)/documents/bookings/$(d.bookingId)).data.paymentStatus == 'awaiting_confirmation' &&
+          (
+            getAfter(/databases/$(database)/documents/bookings/$(d.bookingId)).data.get('total', 0) == d.amount ||
+            getAfter(/databases/$(database)/documents/bookings/$(d.bookingId)).data.totalAmount == d.amount
+          );
+      }
+
+      allow get: if isAdmin() || (isSignedIn() && existing().familyId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && existing().familyId == request.auth.uid);
+      allow create: if isSignedIn() &&
+        validPaymentDoc(incoming()) &&
+        incoming().familyId == request.auth.uid &&
+        incoming().paymentMode == 'manual' &&
+        incoming().status == 'awaiting_confirmation' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (existingParentBookingMatches(incoming()) || quickCareBatchParentMatches(incoming()));
+      allow update: if isAdmin() &&
+        validPaymentDoc(incoming()) &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().familyId == existing().familyId &&
+        (incoming().providerId == existing().providerId || existing().providerId == 'unassigned') &&
+        incoming().amount == existing().amount &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    // =========================================================================
+    // Booking Chat Messages
+    // =========================================================================
+    match /bookingMessages/{messageId} {
+      allow get: if isParticipant(existing()) || isAdmin();
+      allow list: if isAdmin() || isParticipant(existing());
+      allow create: if isSignedIn() &&
+        isValidId(messageId) &&
+        incoming().senderId == request.auth.uid &&
+        isParticipant(incoming()) &&
+        isStr(incoming().body, 1, 2000) &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(messageId) && isStr(incoming().body, 1, 2000);
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // =========================================================================
+    // Verified Parent Reviews (Publicly Readable)
+    // =========================================================================
+    match /reviews/{reviewId} {
+      allow get, list: if true;
+      allow create: if isSignedIn() &&
+        isValidId(reviewId) &&
+        incoming().familyId == request.auth.uid &&
+        incoming().rating is int &&
+        incoming().rating >= 1 &&
+        incoming().rating <= 5 &&
+        isStr(incoming().comment, 5, 2000) &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(reviewId) &&
+        incoming().rating is int &&
+        incoming().rating >= 1 &&
+        incoming().rating <= 5 &&
+        isStr(incoming().comment, 5, 2000);
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // =========================================================================
+    // Safety Reports
+    // =========================================================================
+    match /reports/{reportId} {
+      allow get: if isAdmin() || (isSignedIn() && existing().reporterId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && existing().reporterId == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidId(reportId) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'open' &&
+        isStr(incoming().reason, 2, 200) &&
+        isStr(incoming().details, 5, 4000) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(reportId) &&
+        incoming().status in ['open', 'investigating', 'resolved', 'dismissed'] &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // =========================================================================
+    // Notifications
+    // =========================================================================
+    match /notifications/{notificationId} {
+      allow get: if isAdmin() || isOwner(existing().userId);
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidId(notificationId) &&
+        isStr(incoming().userId, 1, 128) &&
+        isStr(incoming().title, 1, 200) &&
+        isStr(incoming().body, 1, 1000) &&
+        incoming().isRead == 0 &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && (
+        isAdmin() ||
+        (
+          isOwner(existing().userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['isRead']) &&
+          incoming().isRead in [0, 1]
+        )
+      );
+      allow delete: if isAdmin() || isOwner(existing().userId);
+    }
+
+    // =========================================================================
+    // Platform Settings
+    // =========================================================================
+    match /platformSettings/{settingId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidId(settingId) &&
+        incoming().commissionRatePercent is number &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // =========================================================================
+    // Payment Settings (Admin Editable, Public Payment Instructions Read on settings/payments)
+    // =========================================================================
+    match /settings/{settingId} {
+      function validPaymentSettings(d) {
+        return isValidId(settingId) &&
+          d.keys().hasAll(['commissionPercent', 'paymentMode', 'platformMomoNumber', 'platformMomoName', 'updatedAt']) &&
+          d.keys().hasOnly(['commissionPercent', 'paymentMode', 'platformMomoNumber', 'platformMomoName', 'updatedAt']) &&
+          d.commissionPercent is number &&
+          d.commissionPercent >= 0 &&
+          d.commissionPercent <= 40 &&
+          d.paymentMode in ['manual', 'pesapal', 'flutterwave'] &&
+          d.platformMomoNumber is string &&
+          (d.platformMomoNumber == '' || isValidUgPhone(d.platformMomoNumber)) &&
+          d.platformMomoName is string &&
+          d.platformMomoName.size() <= 120 &&
+          d.updatedAt == request.time;
+      }
+
+      allow get: if isValidId(settingId) && (settingId == 'payments' || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && validPaymentSettings(incoming());
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // =========================================================================
+    // Admin Audit Logs
+    // =========================================================================
+    match /auditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(logId) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // Quick Care Private Verifications (Admin Read ONLY — Zero Caregiver Access)
+    // =========================================================================
+    match /quickCareVerifications/{bookingId} {
+      function validQuickCareVerificationCreate(d) {
+        return isValidId(bookingId) &&
+          d.keys().hasAll([
+            'bookingId', 'familyId', 'guestName', 'guestPhone', 'district', 'area', 'landmark',
+            'photoPath', 'photoFileName', 'photoContentType',
+            'idPath', 'idFileName', 'idContentType',
+            'consentAccepted', 'safetyConsentsAccepted', 'verificationStatus', 'createdAt', 'updatedAt'
+          ]) &&
+          d.keys().hasOnly([
+            'bookingId', 'familyId', 'guestName', 'guestPhone', 'guestEmail',
+            'district', 'area', 'landmark', 'gpsLat', 'gpsLng', 'gpsAccuracyMeters',
+            'photoPath', 'photoFileName', 'photoContentType',
+            'idPath', 'idFileName', 'idContentType',
+            'consentAccepted', 'safetyConsentsAccepted', 'verificationStatus', 'rejectionReason',
+            'createdAt', 'updatedAt'
+          ]) &&
+          d.bookingId == bookingId &&
+          d.familyId == request.auth.uid &&
+          isStr(d.guestName, 2, 120) &&
+          isValidUgPhone(d.guestPhone) &&
+          (!('guestEmail' in d) || isOptStr(d.guestEmail, 200)) &&
+          isStr(d.district, 2, 80) &&
+          isStr(d.area, 2, 120) &&
+          isStr(d.landmark, 2, 200) &&
+          isStr(d.photoPath, 10, 300) &&
+          d.photoPath.matches('^quickCarePrivate/' + request.auth.uid + '/.*') &&
+          isStr(d.photoFileName, 1, 200) &&
+          d.photoContentType in ['image/jpeg', 'image/png'] &&
+          isStr(d.idPath, 10, 300) &&
+          d.idPath.matches('^quickCarePrivate/' + request.auth.uid + '/.*') &&
+          isStr(d.idFileName, 1, 200) &&
+          d.idContentType in ['image/jpeg', 'image/png'] &&
+          d.consentAccepted == true &&
+          d.safetyConsentsAccepted == true &&
+          d.verificationStatus == 'pending' &&
+          d.createdAt == request.time &&
+          d.updatedAt == request.time;
+      }
+
+      function validQuickCareVerificationUpdate(d, prev) {
+        return isAdmin() &&
+          isValidId(bookingId) &&
+          d.bookingId == prev.bookingId &&
+          d.familyId == prev.familyId &&
+          d.photoPath == prev.photoPath &&
+          d.idPath == prev.idPath &&
+          d.consentAccepted == prev.consentAccepted &&
+          d.verificationStatus in ['pending', 'approved', 'rejected'] &&
+          (!('rejectionReason' in d) || isOptStr(d.rejectionReason, 500)) &&
+          d.createdAt == prev.createdAt &&
+          d.updatedAt == request.time;
+      }
+
+      allow get: if isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && validQuickCareVerificationCreate(incoming());
+      allow update: if validQuickCareVerificationUpdate(incoming(), existing());
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // =========================================================================
+    // Quick Care Tracking (Hash-Keyed Non-PII Status Snapshot for /track)
+    // =========================================================================
+    match /quickCareTracking/{trackId} {
+      function validTrackingCreate(d) {
+        return isValidId(trackId) &&
+          d.keys().hasAll([
+            'bookingId', 'familyId', 'providerId', 'referenceCode', 'serviceTitle',
+            'date', 'quantity', 'totalAmount', 'status', 'paymentStatus', 'createdAt', 'updatedAt'
+          ]) &&
+          d.keys().hasOnly([
+            'bookingId', 'familyId', 'providerId', 'referenceCode', 'serviceTitle',
+            'date', 'startTime', 'quantity', 'totalAmount', 'area', 'district',
+            'providerName', 'status', 'paymentStatus', 'paymentRejectionReason',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidId(d.bookingId) &&
+          d.familyId == request.auth.uid &&
+          isStr(d.providerId, 1, 128) &&
+          isStr(d.referenceCode, 4, 24) &&
+          isStr(d.serviceTitle, 1, 200) &&
+          isStr(d.date, 8, 32) &&
+          d.quantity is int && d.quantity >= 1 && d.quantity <= 90 &&
+          d.totalAmount is int && d.totalAmount > 0 &&
+          d.status == 'requested' &&
+          d.paymentStatus == 'awaiting_confirmation' &&
+          d.createdAt == request.time &&
+          d.updatedAt == request.time;
+      }
+
+      function validTrackingUpdate(d, prev) {
+        return isValidId(trackId) &&
+          d.bookingId == prev.bookingId &&
+          d.familyId == prev.familyId &&
+          d.referenceCode == prev.referenceCode &&
+          d.totalAmount == prev.totalAmount &&
+          d.createdAt == prev.createdAt &&
+          d.updatedAt == request.time &&
+          d.diff(prev).affectedKeys().hasOnly([
+            'providerId', 'providerName', 'status', 'paymentStatus', 'paymentRejectionReason', 'updatedAt'
+          ]);
+      }
+
+      allow get: if isSignedIn() && isValidId(trackId);
+      allow list: if false;
+      allow create: if isSignedIn() && validTrackingCreate(incoming());
+      allow update: if validTrackingUpdate(incoming(), existing()) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().familyId == request.auth.uid || existing().providerId == request.auth.uid))
+      );
+      allow delete: if isAdmin() && isValidId(trackId);
+    }
+
+    // =========================================================================
+    // Quick Care Rate Limits (Hash-Keyed Daily Counter per Phone — Max 3/Day)
+    // =========================================================================
+    match /quickCareRateLimits/{rateKey} {
+      allow get: if isSignedIn() && isValidId(rateKey);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidId(rateKey) &&
+        incoming().keys().hasAll(['count', 'dateKey', 'updatedAt']) &&
+        incoming().keys().hasOnly(['count', 'dateKey', 'updatedAt']) &&
+        incoming().count == 1 &&
+        isStr(incoming().dateKey, 8, 12) &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(rateKey) &&
+        incoming().keys().hasAll(['count', 'dateKey', 'updatedAt']) &&
+        incoming().keys().hasOnly(['count', 'dateKey', 'updatedAt']) &&
+        existing().count is int &&
+        existing().count >= 1 &&
+        existing().count < 3 &&
+        incoming().count == existing().count + 1 &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // Quick Care Per-UID Daily Rate Limits (Max 3 Booking Attempts / Day / Guest)
+    // =========================================================================
+    match /quickCareUidRateLimits/{uidRateKey} {
+      allow get: if isSignedIn() &&
+        uidRateKey.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        uidRateKey.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        incoming().keys().hasAll(['uid', 'count', 'dateKey', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'count', 'dateKey', 'updatedAt']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().count == 1 &&
+        isStr(incoming().dateKey, 8, 12) &&
+        uidRateKey == request.auth.uid + '_' + incoming().dateKey &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        uidRateKey.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        incoming().keys().hasAll(['uid', 'count', 'dateKey', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'count', 'dateKey', 'updatedAt']) &&
+        existing().uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        existing().count is int &&
+        existing().count >= 1 &&
+        existing().count < 3 &&
+        incoming().count == existing().count + 1 &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}
