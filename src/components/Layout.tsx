@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -9,7 +9,9 @@ import {
   Menu,
   MessageCircle,
   MessageSquareText,
+  Moon,
   Search,
+  Sun,
   User,
   X,
 } from 'lucide-react';
@@ -33,6 +35,39 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [isDark, setIsDark] = useState(() => {
+    if (typeof document === 'undefined') return false;
+    return document.documentElement.classList.contains('dark');
+  });
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      try {
+        if (localStorage.getItem('mamacare_theme')) return;
+      } catch {
+        // ignore storage errors
+      }
+      setIsDark(e.matches);
+      document.documentElement.classList.toggle('dark', e.matches);
+      document.documentElement.style.colorScheme = e.matches ? 'dark' : 'light';
+    };
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  const toggleTheme = () => {
+    const nextDark = !isDark;
+    setIsDark(nextDark);
+    document.documentElement.classList.toggle('dark', nextDark);
+    document.documentElement.style.colorScheme = nextDark ? 'dark' : 'light';
+    try {
+      localStorage.setItem('mamacare_theme', nextDark ? 'dark' : 'light');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const isHomePage = location.pathname === '/';
   const isMarketingPage = ['/', '/services', '/how-it-works', '/safety', '/for-caregivers'].includes(
@@ -84,7 +119,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             : 'h-14 bg-white/95 backdrop-blur-sm border-b border-mc-border'
         }`}
       >
-        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-3 lg:gap-5">
+        <div className="max-w-6xl mx-auto h-full px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-1.5 sm:gap-2.5 lg:gap-4">
           {/* Zone 1: Brand Logo */}
           <Link
             to="/"
@@ -96,7 +131,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
           {/* Zone 2: Primary Desktop Navigation Links */}
           {!user ? (
-            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-medium text-mc-primary">
+            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-2.5 lg:gap-3.5 xl:gap-5 text-xs lg:text-[13px] xl:text-sm font-medium text-mc-primary">
               <Link to="/services" className={marketingNavClass('/services')}>
                 Services
               </Link>
@@ -140,69 +175,62 @@ export function Layout({ children }: { children: React.ReactNode }) {
           )}
 
           {/* Zone 3: Auth Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 xl:gap-2 shrink-0">
             {!user ? (
-              isMarketingPage ? (
-                <>
-                  <Link
-                    to="/quick-care"
-                    className="hidden lg:inline-flex min-h-[42px] px-3.5 items-center justify-center rounded-full text-[13px] font-semibold text-mc-primary bg-mc-light-blush border border-mc-accent hover:bg-mc-accent/30 whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    Need Quick Care?
-                  </Link>
-                  <Link
-                    to="/signin"
-                    className="hidden sm:inline-flex min-h-[44px] px-3 sm:px-3.5 items-center justify-center rounded-full text-sm font-medium text-mc-primary hover:text-mc-soft-blue whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    Log in
-                  </Link>
-                  <Link
-                    to="/browse"
-                    className="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-5 inline-flex items-center justify-center rounded-full text-[12px] sm:text-sm font-semibold text-white bg-mc-primary hover:bg-mc-soft-blue whitespace-nowrap shrink-0 transition-colors shadow-xs"
-                  >
-                    Find a caregiver
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setDrawerOpen(true)}
-                    aria-label="Open menu"
-                    className="md:hidden min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-full border border-mc-border text-mc-primary bg-white shrink-0"
-                  >
-                    <Menu className="w-5 h-5" />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <Link
-                    to="/quick-care"
-                    className="hidden sm:inline-flex min-h-[40px] px-3 items-center justify-center rounded-xl text-xs font-semibold text-mc-primary bg-mc-light-blush border border-mc-accent hover:bg-mc-accent/30 whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    Need Quick Care?
-                  </Link>
-                  <Link
-                    to="/signin"
-                    className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-4 inline-flex items-center justify-center rounded-xl text-[13px] sm:text-sm font-medium text-mc-primary border border-mc-border hover:bg-mc-light-blue whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    Sign In
-                  </Link>
-                  <Link
-                    to="/signup"
-                    className="hidden sm:inline-flex min-h-[44px] px-4 items-center justify-center rounded-xl text-sm font-semibold text-white bg-mc-primary hover:bg-mc-soft-blue whitespace-nowrap shrink-0 transition-colors"
-                  >
-                    Create Account
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setDrawerOpen(true)}
-                    aria-label="Open menu"
-                    className="md:hidden min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl border border-mc-border text-mc-primary shrink-0"
-                  >
-                    <Menu className="w-5 h-5" />
-                  </button>
-                </>
-              )
+              <>
+                <Link
+                  to="/quick-care"
+                  className="hidden lg:inline-flex min-h-[36px] xl:min-h-[40px] px-2.5 xl:px-3.5 items-center justify-center rounded-full text-xs xl:text-[13px] font-semibold text-mc-primary bg-mc-light-blush border border-mc-accent hover:bg-mc-accent/30 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  Need Quick Care?
+                </Link>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                  title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                  className="w-9 h-9 rounded-full inline-flex items-center justify-center border border-mc-border bg-white text-mc-primary hover:bg-mc-light-blue transition-colors shrink-0"
+                >
+                  {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                </button>
+                <Link
+                  to="/signin"
+                  className="hidden md:inline-flex min-h-[36px] px-1.5 xl:px-2 items-center justify-center text-xs lg:text-[13px] xl:text-sm font-medium text-mc-primary hover:text-mc-soft-blue whitespace-nowrap shrink-0 transition-colors"
+                >
+                  Log in
+                </Link>
+                <Link
+                  to="/signup"
+                  className="hidden md:inline-flex min-h-[36px] xl:min-h-[40px] px-2.5 xl:px-3.5 items-center justify-center rounded-full text-xs xl:text-[13px] font-semibold border border-[#2C3E5C] text-[#2C3E5C] hover:bg-[#2C3E5C]/5 dark:border-[#8FAACB] dark:text-[#8FAACB] dark:hover:bg-[#8FAACB]/10 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  Create account
+                </Link>
+                <Link
+                  to="/browse"
+                  className="hidden md:inline-flex min-h-[36px] xl:min-h-[40px] px-3 xl:px-4 items-center justify-center rounded-full text-xs xl:text-[13px] font-semibold text-white bg-mc-primary hover:bg-mc-soft-blue whitespace-nowrap shrink-0 transition-colors shadow-xs"
+                >
+                  Find a caregiver
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  aria-label="Open menu"
+                  className="md:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full border border-mc-border text-mc-primary bg-white shrink-0"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+              </>
             ) : (
               <>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                  title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                  className="w-9 h-9 rounded-full inline-flex items-center justify-center border border-mc-border bg-white text-mc-primary hover:bg-mc-light-blue transition-colors shrink-0"
+                >
+                  {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                </button>
                 <div className="relative hidden md:flex items-center gap-2">
                   <button
                     type="button"
@@ -427,7 +455,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
-            <div className="pt-4 border-t border-mc-border space-y-3">
+            <div className="pt-4 border-t border-mc-border space-y-2.5">
               {user ? (
                 <button
                   type="button"
@@ -437,38 +465,28 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <LogOut className="w-5 h-5" />
                   <span>Sign Out</span>
                 </button>
-              ) : isMarketingPage ? (
-                <>
-                  <Link
-                    to="/signin"
-                    onClick={() => setDrawerOpen(false)}
-                    className="w-full min-h-[48px] px-4 rounded-full border border-mc-border font-medium text-base flex items-center justify-center text-mc-primary hover:bg-mc-light-blue"
-                  >
-                    Log in
-                  </Link>
-                  <Link
-                    to="/browse"
-                    onClick={() => setDrawerOpen(false)}
-                    className="w-full min-h-[48px] px-4 rounded-full bg-mc-primary hover:bg-mc-soft-blue text-white font-semibold text-base flex items-center justify-center"
-                  >
-                    Find a caregiver
-                  </Link>
-                </>
               ) : (
                 <>
                   <Link
                     to="/signin"
                     onClick={() => setDrawerOpen(false)}
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-mc-border font-medium text-base flex items-center justify-center text-mc-primary hover:bg-mc-light-blue"
+                    className="w-full min-h-[46px] px-4 rounded-full border border-mc-border font-medium text-base flex items-center justify-center text-mc-primary hover:bg-mc-light-blue"
                   >
-                    Sign In
+                    Log in
                   </Link>
                   <Link
                     to="/signup"
                     onClick={() => setDrawerOpen(false)}
-                    className="w-full min-h-[48px] px-4 rounded-xl bg-mc-primary hover:bg-mc-soft-blue text-white font-semibold text-base flex items-center justify-center"
+                    className="w-full min-h-[46px] px-4 rounded-full border border-[#2C3E5C] text-[#2C3E5C] hover:bg-[#2C3E5C]/5 dark:border-[#8FAACB] dark:text-[#8FAACB] dark:hover:bg-[#8FAACB]/10 font-semibold text-base flex items-center justify-center"
                   >
-                    Create Account
+                    Create account
+                  </Link>
+                  <Link
+                    to="/browse"
+                    onClick={() => setDrawerOpen(false)}
+                    className="w-full min-h-[46px] px-4 rounded-full bg-mc-primary hover:bg-mc-soft-blue text-white font-semibold text-base flex items-center justify-center"
+                  >
+                    Find a caregiver
                   </Link>
                 </>
               )}

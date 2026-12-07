@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --mc-primary: #2C3E5C;
@@ -28,6 +29,119 @@
   --color-mc-text: #2C3E5C;
   --color-mc-muted: #6B7385;
   --color-mc-border: #E6DED5;
+}
+
+html.dark {
+  --mc-primary: #EDE6DF;
+  --mc-soft-blue: #8FAACB;
+  --mc-light-blue: #232D42;
+  --mc-accent: #D9A3A0;
+  --mc-light-blush: #2C3850;
+  --mc-gold: #D6B575;
+  --mc-bg: #1A2233;
+  --mc-text: #EDE6DF;
+  --mc-muted: #A9B4C6;
+  --mc-border: #3A4660;
+
+  --color-mc-primary: #EDE6DF;
+  --color-mc-soft-blue: #8FAACB;
+  --color-mc-light-blue: #232D42;
+  --color-mc-accent: #D9A3A0;
+  --color-mc-light-blush: #2C3850;
+  --color-mc-gold: #D6B575;
+  --color-mc-bg: #1A2233;
+  --color-mc-text: #EDE6DF;
+  --color-mc-muted: #A9B4C6;
+  --color-mc-border: #3A4660;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95 {
+  background-color: #232D42;
+}
+
+html.dark section.bg-white {
+  background-color: #1A2233;
+}
+
+html.dark .bg-mc-bg\/95 {
+  background-color: rgba(26, 34, 51, 0.95);
+}
+
+html.dark .bg-mc-primary\/40,
+html.dark .bg-mc-primary\/45 {
+  background-color: rgba(13, 18, 29, 0.72);
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  background-color: #2C3850;
+  color: #EDE6DF;
+  border-color: #3A4660;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #A9B4C6;
+}
+
+html.dark .text-mc-light-blue {
+  color: #A9B4C6;
+}
+
+html.dark .hover\:text-mc-light-blue:hover {
+  color: #EDE6DF;
+}
+
+html.dark .text-mc-light-blush {
+  color: #D9A3A0;
+}
+
+html.dark .hover\:bg-mc-light-blue:hover {
+  background-color: #2C3850;
+}
+
+html.dark .hover\:bg-mc-light-blush:hover {
+  background-color: #34415A;
+}
+
+html.dark a.bg-mc-primary,
+html.dark button.bg-mc-primary,
+html.dark span.bg-mc-primary,
+html.dark div.bg-mc-primary.rounded-full {
+  background-color: #8FAACB;
+  color: #1A2233;
+}
+
+html.dark a.bg-mc-primary:hover,
+html.dark button.bg-mc-primary:hover {
+  background-color: #A3BBD8;
+  color: #1A2233;
+}
+
+html.dark button.bg-mc-accent,
+html.dark a.bg-mc-accent {
+  background-color: #D9A3A0;
+  color: #1A2233;
+}
+
+html.dark button.bg-mc-accent:hover,
+html.dark a.bg-mc-accent:hover {
+  background-color: #8FAACB;
+  color: #1A2233;
+}
+
+html.dark footer.bg-mc-primary,
+html.dark div.bg-mc-primary.text-white:not(.rounded-full) {
+  background-color: #232D42;
+  color: #EDE6DF;
+}
+
+html.dark footer.bg-mc-primary .text-white,
+html.dark footer.bg-mc-primary .hover\:text-white:hover,
+html.dark div.bg-mc-primary.text-white:not(.rounded-full) .text-white {
+  color: #EDE6DF;
 }
 
 @layer base {
