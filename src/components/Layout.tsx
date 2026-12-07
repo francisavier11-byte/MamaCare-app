@@ -205,12 +205,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 >
                   Create account
                 </Link>
-                <Link
-                  to="/browse"
-                  className="hidden md:inline-flex min-h-[36px] xl:min-h-[40px] px-3 xl:px-4 items-center justify-center rounded-full text-xs xl:text-[13px] font-semibold text-white bg-mc-primary hover:bg-mc-soft-blue whitespace-nowrap shrink-0 transition-colors shadow-xs"
-                >
-                  Find a caregiver
-                </Link>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(true)}
@@ -480,13 +474,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     className="w-full min-h-[46px] px-4 rounded-full border border-[#2C3E5C] text-[#2C3E5C] hover:bg-[#2C3E5C]/5 dark:border-[#8FAACB] dark:text-[#8FAACB] dark:hover:bg-[#8FAACB]/10 font-semibold text-base flex items-center justify-center"
                   >
                     Create account
-                  </Link>
-                  <Link
-                    to="/browse"
-                    onClick={() => setDrawerOpen(false)}
-                    className="w-full min-h-[46px] px-4 rounded-full bg-mc-primary hover:bg-mc-soft-blue text-white font-semibold text-base flex items-center justify-center"
-                  >
-                    Find a caregiver
                   </Link>
                 </>
               )}
