@@ -35,6 +35,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const isHomePage = location.pathname === '/';
+  const isMarketingPage = ['/', '/services', '/how-it-works', '/safety', '/for-caregivers'].includes(
+    location.pathname
+  );
 
   const whatsappNumber =
     (import.meta.env.VITE_WHATSAPP_SUPPORT_NUMBER as string | undefined) ||
@@ -64,12 +67,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   const isActive = (path: string) => location.pathname === path;
 
+  const marketingNavClass = (path: string) =>
+    `whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
+      isActive(path)
+        ? 'text-mc-primary font-semibold border-mc-accent'
+        : 'text-mc-primary border-transparent hover:text-mc-soft-blue'
+    }`;
+
   return (
-    <div className={`min-h-screen flex flex-col bg-mc-bg text-mc-primary ${isHomePage ? 'home-landing' : ''}`}>
+    <div className={`min-h-screen flex flex-col bg-mc-bg text-mc-primary ${isMarketingPage ? 'home-landing' : ''}`}>
       {/* Sticky Top Header */}
       <header
         className={`sticky top-0 z-40 ${
-          isHomePage
+          isMarketingPage
             ? 'h-[72px] bg-mc-bg/95 backdrop-blur-sm border-b border-mc-border'
             : 'h-14 bg-white/95 backdrop-blur-sm border-b border-mc-border'
         }`}
@@ -81,24 +91,24 @@ export function Layout({ children }: { children: React.ReactNode }) {
             aria-label="MamaCare Uganda Home"
             className="inline-flex items-center shrink-0"
           >
-            <MamaCareLogo compact={!isHomePage} />
+            <MamaCareLogo compact={!isMarketingPage} />
           </Link>
 
           {/* Zone 2: Primary Desktop Navigation Links */}
-          {isHomePage ? (
+          {!user ? (
             <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-medium text-mc-primary">
-              <a href="#services" className="whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors">
+              <Link to="/services" className={marketingNavClass('/services')}>
                 Services
-              </a>
-              <a href="#how-it-works" className="whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors">
+              </Link>
+              <Link to="/how-it-works" className={marketingNavClass('/how-it-works')}>
                 How it works
-              </a>
-              <a href="#safety" className="whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors">
+              </Link>
+              <Link to="/safety" className={marketingNavClass('/safety')}>
                 Safety
-              </a>
-              <a href="#for-caregivers" className="whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors">
+              </Link>
+              <Link to="/for-caregivers" className={marketingNavClass('/for-caregivers')}>
                 For caregivers
-              </a>
+              </Link>
             </nav>
           ) : (
             <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm font-medium text-mc-muted">
@@ -108,56 +118,31 @@ export function Layout({ children }: { children: React.ReactNode }) {
               >
                 Browse Care
               </Link>
-              {user ? (
-                <>
-                  <Link
-                    to={dashboardPath}
-                    className={`whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors ${location.pathname.startsWith(dashboardPath) ? 'text-mc-primary font-semibold' : ''}`}
-                  >
-                    My Dashboard
-                  </Link>
-                  <Link
-                    to="/bookings"
-                    className={`whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors ${location.pathname.startsWith('/bookings') ? 'text-mc-primary font-semibold' : ''}`}
-                  >
-                    Bookings
-                  </Link>
-                  <Link
-                    to="/notifications"
-                    className={`whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors ${isActive('/notifications') ? 'text-mc-primary font-semibold' : ''}`}
-                  >
-                    Notifications{unreadNotifications > 0 ? ` (${unreadNotifications})` : ''}
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <Link
-                    to="/#how-it-works"
-                    className="whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors"
-                  >
-                    How It Works
-                  </Link>
-                  <Link
-                    to="/safety"
-                    className={`whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors ${isActive('/safety') ? 'text-mc-primary font-semibold' : ''}`}
-                  >
-                    Safety Policy
-                  </Link>
-                  <Link
-                    to="/about"
-                    className={`whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors ${isActive('/about') ? 'text-mc-primary font-semibold' : ''}`}
-                  >
-                    About
-                  </Link>
-                </>
-              )}
+              <Link
+                to={dashboardPath}
+                className={`whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors ${location.pathname.startsWith(dashboardPath) ? 'text-mc-primary font-semibold' : ''}`}
+              >
+                My Dashboard
+              </Link>
+              <Link
+                to="/bookings"
+                className={`whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors ${location.pathname.startsWith('/bookings') ? 'text-mc-primary font-semibold' : ''}`}
+              >
+                Bookings
+              </Link>
+              <Link
+                to="/notifications"
+                className={`whitespace-nowrap shrink-0 hover:text-mc-soft-blue transition-colors ${isActive('/notifications') ? 'text-mc-primary font-semibold' : ''}`}
+              >
+                Notifications{unreadNotifications > 0 ? ` (${unreadNotifications})` : ''}
+              </Link>
             </nav>
           )}
 
           {/* Zone 3: Auth Actions */}
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {!user ? (
-              isHomePage ? (
+              isMarketingPage ? (
                 <>
                   <Link
                     to="/quick-care"
@@ -320,7 +305,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <div className="w-full sm:w-80 bg-white h-full p-5 flex flex-col justify-between overflow-y-auto">
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-mc-border">
-                <MamaCareLogo compact hideWordmarkOnMobile={false} />
+                <Link to="/" onClick={() => setDrawerOpen(false)} aria-label="MamaCare Uganda Home">
+                  <MamaCareLogo compact hideWordmarkOnMobile={false} />
+                </Link>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
@@ -373,51 +360,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     Profile &amp; Settings
                   </Link>
                 </div>
-              ) : isHomePage ? (
-                <div className="mt-4 space-y-1">
-                  <Link
-                    to="/quick-care"
-                    onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-semibold bg-mc-light-blush border border-mc-accent text-mc-primary mb-2"
-                  >
-                    Need care today? Quick Care
-                  </Link>
-                  <Link
-                    to="/track"
-                    onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-medium hover:bg-mc-light-blue"
-                  >
-                    Track Quick Care
-                  </Link>
-                  <a
-                    href="#services"
-                    onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-medium hover:bg-mc-light-blue"
-                  >
-                    Services
-                  </a>
-                  <a
-                    href="#how-it-works"
-                    onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-medium hover:bg-mc-light-blue"
-                  >
-                    How it works
-                  </a>
-                  <a
-                    href="#safety"
-                    onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-medium hover:bg-mc-light-blue"
-                  >
-                    Safety
-                  </a>
-                  <a
-                    href="#for-caregivers"
-                    onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-medium hover:bg-mc-light-blue"
-                  >
-                    For caregivers
-                  </a>
-                </div>
               ) : (
                 <div className="mt-4 space-y-1">
                   <Link
@@ -430,37 +372,56 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <Link
                     to="/track"
                     onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-medium hover:bg-mc-light-blue"
+                    className={`min-h-[48px] px-3 flex items-center rounded-xl text-base hover:bg-mc-light-blue ${
+                      isActive('/track') ? 'bg-mc-light-blue text-mc-primary font-semibold' : 'font-medium'
+                    }`}
                   >
                     Track Quick Care
                   </Link>
                   <Link
-                    to="/browse"
+                    to="/services"
                     onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-medium hover:bg-mc-light-blue"
+                    className={`min-h-[48px] px-3 flex items-center rounded-xl text-base hover:bg-mc-light-blue ${
+                      isActive('/services') ? 'bg-mc-light-blue text-mc-primary font-semibold' : 'font-medium'
+                    }`}
                   >
-                    Browse Care
+                    Services
+                  </Link>
+                  <Link
+                    to="/how-it-works"
+                    onClick={() => setDrawerOpen(false)}
+                    className={`min-h-[48px] px-3 flex items-center rounded-xl text-base hover:bg-mc-light-blue ${
+                      isActive('/how-it-works') ? 'bg-mc-light-blue text-mc-primary font-semibold' : 'font-medium'
+                    }`}
+                  >
+                    How it works
                   </Link>
                   <Link
                     to="/safety"
                     onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-medium hover:bg-mc-light-blue"
+                    className={`min-h-[48px] px-3 flex items-center rounded-xl text-base hover:bg-mc-light-blue ${
+                      isActive('/safety') ? 'bg-mc-light-blue text-mc-primary font-semibold' : 'font-medium'
+                    }`}
                   >
-                    Safety Policy
+                    Safety
                   </Link>
                   <Link
-                    to="/about"
+                    to="/for-caregivers"
                     onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-medium hover:bg-mc-light-blue"
+                    className={`min-h-[48px] px-3 flex items-center rounded-xl text-base hover:bg-mc-light-blue ${
+                      isActive('/for-caregivers') ? 'bg-mc-light-blue text-mc-primary font-semibold' : 'font-medium'
+                    }`}
                   >
-                    About MamaCare
+                    For caregivers
                   </Link>
                   <Link
-                    to="/terms"
+                    to="/browse"
                     onClick={() => setDrawerOpen(false)}
-                    className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-medium hover:bg-mc-light-blue"
+                    className={`min-h-[48px] px-3 flex items-center rounded-xl text-base hover:bg-mc-light-blue ${
+                      isActive('/browse') ? 'bg-mc-light-blue text-mc-primary font-semibold' : 'font-medium'
+                    }`}
                   >
-                    Terms &amp; Privacy
+                    Browse Care
                   </Link>
                 </div>
               )}
@@ -476,7 +437,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <LogOut className="w-5 h-5" />
                   <span>Sign Out</span>
                 </button>
-              ) : isHomePage ? (
+              ) : isMarketingPage ? (
                 <>
                   <Link
                     to="/signin"
@@ -517,13 +478,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <main className={`flex-1 ${user ? 'pb-20 md:pb-8' : isHomePage ? 'pb-0' : 'pb-8'}`}>{children}</main>
+      <main className={`flex-1 ${user ? 'pb-20 md:pb-8' : isMarketingPage ? 'pb-0' : 'pb-8'}`}>{children}</main>
 
       {/* Footer */}
-      {isHomePage ? (
+      {isMarketingPage ? (
         <footer className={`bg-mc-primary text-white border-t border-mc-border ${user ? 'mb-14 md:mb-0' : ''}`}>
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[15px] sm:text-sm">
-            <p className="font-display font-bold text-white">MamaCare Uganda</p>
+            <Link to="/" className="font-display font-bold text-white hover:text-mc-light-blue transition-colors">
+              MamaCare Uganda
+            </Link>
             <nav aria-label="Footer links" className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1 sm:gap-x-6 sm:gap-y-2 text-mc-light-blue">
               <Link to="/quick-care" className="hover:text-white transition-colors min-h-[44px] inline-flex items-center">
                 Quick Care

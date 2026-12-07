@@ -2,21 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { TESTIMONIALS } from '../data/testimonials';
+import { LandingPhoto } from '../components/LandingPhoto';
 import {
-  Check,
-  CreditCard,
-  IdCard,
-  MessageCircle,
-  ShieldCheck,
-} from 'lucide-react';
-
-const HERO_PRIMARY_IMG = '/assets/aistudio/pexels-chris-wade-ntezicimpa-564856410-29718663_9811a647.jpg';
-const HERO_SECONDARY_IMG = '/assets/aistudio/75e57a0fa297882a24b4f18e5c73009a_454a2ea7.jpg';
-
-const SERVICE_NANNIES_IMG = '/assets/aistudio/19a82615151db6b910fbe313307ef616_053e083d.jpg';
-const SERVICE_BABYSITTERS_IMG = '/assets/aistudio/5a58cfe925aafddabaad7b8bbab45480_0363362f.jpg';
-const SERVICE_NEWBORN_IMG = '/assets/aistudio/639a7fa5-24c6-47e5-bd82-5df1dbce1d0c_24f2bb1e.jpeg';
-const SERVICE_DOULA_IMG = '/assets/aistudio/2d0468f7-087a-44b1-8713-8715a732d303_ef0c5df7.jpeg';
+  HERO_PRIMARY_IMG,
+  HERO_SECONDARY_IMG,
+  SERVICES,
+  STEPS,
+} from '../data/landingContent';
+import { Check, ShieldCheck } from 'lucide-react';
 
 const fadeUp = {
   initial: { opacity: 0, y: 18 },
@@ -24,106 +17,6 @@ const fadeUp = {
   viewport: { once: true, amount: 0.15 },
   transition: { duration: 0.48, ease: [0.16, 1, 0.3, 1] as const },
 };
-
-function LandingPhoto({
-  src,
-  alt,
-  className = '',
-  fallbackBg = 'bg-mc-light-blue',
-  priority = false,
-}: {
-  src: string;
-  alt: string;
-  className?: string;
-  fallbackBg?: string;
-  priority?: boolean;
-}) {
-  const [failed, setFailed] = useState(false);
-
-  if (!src) {
-    return <div className={`w-full h-full ${fallbackBg}`} aria-hidden="true" />;
-  }
-
-  if (failed) {
-    return (
-      <div
-        role="img"
-        aria-label={alt}
-        className={`w-full h-full ${fallbackBg} flex items-center justify-center p-4 text-center text-xs text-mc-muted`}
-      >
-        {alt}
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading={priority ? 'eager' : 'lazy'}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={className}
-    />
-  );
-}
-
-const SERVICES = [
-  {
-    title: 'Nannies',
-    description: 'Full-time or part-time care at home while you work.',
-    cta: 'Browse nannies →',
-    to: '/browse?serviceType=nanny',
-    img: SERVICE_NANNIES_IMG,
-    alt: 'Uniformed nanny smiling and handing a plush toy to a happy toddler in a playpen',
-    fallbackBg: 'bg-mc-light-blue',
-  },
-  {
-    title: 'Babysitters',
-    description: 'Trusted sitters for evenings, weekends or a few hours.',
-    cta: 'Book a sitter →',
-    to: '/browse',
-    img: SERVICE_BABYSITTERS_IMG,
-    alt: 'Babysitter building a wooden block tower with a smiling child on the floor',
-    fallbackBg: 'bg-mc-light-blush',
-  },
-  {
-    title: 'Newborn care specialists',
-    description: 'Expert help with feeding, sleep and day-and-night newborn care.',
-    cta: 'Find a specialist →',
-    to: '/browse?serviceType=newborn_specialist',
-    img: SERVICE_NEWBORN_IMG,
-    alt: 'Smiling newborn care nurse in white scrubs holding a newborn wrapped in kitenge fabric',
-    fallbackBg: 'bg-mc-light-blue',
-  },
-  {
-    title: 'Pre & Postpartum Doulas',
-    description: 'Care for mum too — rest, recovery and emotional support.',
-    cta: 'Meet doulas →',
-    to: '/browse?serviceType=postpartum_doula',
-    img: SERVICE_DOULA_IMG,
-    alt: 'Pre and postpartum doula in a white coat smiling while gently supporting an expectant mother',
-    fallbackBg: 'bg-mc-light-blush',
-  },
-] as const;
-
-const STEPS = [
-  {
-    num: '01',
-    title: 'Search near you',
-    description: 'Filter by service, area in Kampala, availability and price.',
-  },
-  {
-    num: '02',
-    title: 'Meet & book',
-    description: 'Read verified profiles and reviews, chat, then book and pay with Mobile Money.',
-  },
-  {
-    num: '03',
-    title: 'Relax',
-    description: 'Your caregiver arrives. Our team is one WhatsApp message away.',
-  },
-] as const;
 
 export function HomePage() {
   const shouldReduceMotion = useReducedMotion();
@@ -255,16 +148,27 @@ export function HomePage() {
       {/* 3. Services Section */}
       <section id="services" className="bg-white py-12 sm:py-20 border-y border-mc-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <motion.div {...fadeUp} className="max-w-xl">
-            <p className="text-[11px] font-bold tracking-[0.1em] uppercase text-mc-soft-blue">
-              OUR CAREGIVERS
-            </p>
-            <h2
-              className="mt-2 font-display text-[clamp(1.625rem,3.6vw,2.25rem)] font-semibold text-mc-primary leading-[1.15]"
-              style={{ textWrap: 'balance' }}
+          <motion.div
+            {...fadeUp}
+            className="flex flex-col sm:flex-row sm:items-end justify-between gap-4"
+          >
+            <div className="max-w-xl">
+              <p className="text-[11px] font-bold tracking-[0.1em] uppercase text-mc-soft-blue">
+                OUR CAREGIVERS
+              </p>
+              <h2
+                className="mt-2 font-display text-[clamp(1.625rem,3.6vw,2.25rem)] font-semibold text-mc-primary leading-[1.15]"
+                style={{ textWrap: 'balance' }}
+              >
+                The right help for every stage of motherhood
+              </h2>
+            </div>
+            <Link
+              to="/services"
+              className="min-h-[44px] inline-flex items-center text-[15px] sm:text-sm font-semibold text-mc-primary hover:text-mc-soft-blue hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
-              The right help for every stage of motherhood
-            </h2>
+              See all services →
+            </Link>
           </motion.div>
 
           <div className="mt-8 sm:mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
@@ -338,55 +242,18 @@ export function HomePage() {
               </motion.div>
             ))}
           </div>
+          <div className="mt-8 text-center">
+            <Link
+              to="/how-it-works"
+              className="min-h-[44px] px-4 inline-flex items-center justify-center text-[15px] font-semibold text-mc-primary hover:text-mc-soft-blue hover:underline underline-offset-4"
+            >
+              Learn more →
+            </Link>
+          </div>
         </div>
       </section>
 
-      {/* 5. Safety Box (Dusty Navy #2C3E5C) */}
-      <section id="safety" className="bg-mc-bg py-4 sm:py-6">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <motion.div
-            {...fadeUp}
-            className="rounded-[24px] bg-mc-primary text-white p-6 sm:p-10 lg:p-14 shadow-[0_18px_40px_rgba(44,62,92,0.16)] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
-          >
-            <div className="lg:col-span-4 space-y-3">
-              <h2 className="font-display text-[clamp(1.5rem,3.4vw,2rem)] font-semibold leading-[1.15]">
-                Your baby&apos;s safety comes first
-              </h2>
-              <p className="text-[15px] sm:text-sm text-mc-light-blue leading-relaxed">
-                We check every caregiver before they appear on MamaCare.
-              </p>
-            </div>
-
-            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-              <div className="space-y-2.5">
-                <IdCard className="w-5 h-5 text-mc-light-blush" />
-                <h3 className="text-[15px] sm:text-sm font-semibold text-white">ID &amp; references</h3>
-                <p className="text-[15px] sm:text-[13px] text-mc-light-blue leading-relaxed">
-                  National ID, references and documents reviewed.
-                </p>
-              </div>
-
-              <div className="space-y-2.5">
-                <CreditCard className="w-5 h-5 text-mc-light-blush" />
-                <h3 className="text-[15px] sm:text-sm font-semibold text-white">Secure payments</h3>
-                <p className="text-[15px] sm:text-[13px] text-mc-light-blue leading-relaxed">
-                  Pay safely with MTN or Airtel Mobile Money.
-                </p>
-              </div>
-
-              <div className="space-y-2.5 sm:col-span-2 lg:col-span-1">
-                <MessageCircle className="w-5 h-5 text-mc-light-blush" />
-                <h3 className="text-[15px] sm:text-sm font-semibold text-white">Real help, fast</h3>
-                <p className="text-[15px] sm:text-[13px] text-mc-light-blue leading-relaxed">
-                  Reach our support team any time on WhatsApp.
-                </p>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* 6. Testimonial Section (Automatic Slider) */}
+      {/* 5. Testimonial Section (Automatic Slider) */}
       <section className="bg-mc-bg py-12 sm:py-20">
         <div
           className="max-w-6xl mx-auto px-4 sm:px-6"

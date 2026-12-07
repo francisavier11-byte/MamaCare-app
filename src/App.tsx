@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth, type UserRole } from './context/AuthContext';
 import { LookupsProvider } from './context/LookupsContext';
 import { ToastProvider } from './context/ToastContext';
 import { Layout, getDashboardPath } from './components/Layout';
 import { HomePage } from './pages/HomePage';
+import { ForCaregiversPage, HowItWorksPage, ServicesPage } from './pages/MarketingPages';
 import { BrowseProvidersPage } from './pages/BrowseProvidersPage';
 import { ProviderDetailPage } from './pages/ProviderDetailPage';
 import { ForgotPasswordPage, ResetPasswordPage, SignInPage, SignUpPage } from './pages/AuthPages';
@@ -90,16 +91,60 @@ class AppErrorBoundary extends React.Component<
   }
 }
 
+const DEFAULT_TITLE = 'MamaCare Uganda — Trusted Maternal & Newborn Care';
+
+function getTitleForPath(pathname: string): string {
+  if (pathname === '/') return DEFAULT_TITLE;
+  if (pathname === '/services') return 'Services | MamaCare Uganda';
+  if (pathname === '/how-it-works') return 'How It Works | MamaCare Uganda';
+  if (pathname === '/safety') return 'Safety | MamaCare Uganda';
+  if (pathname === '/for-caregivers') return 'For Caregivers | MamaCare Uganda';
+  if (pathname === '/browse') return 'Find a Caregiver | MamaCare Uganda';
+  if (pathname.startsWith('/providers/')) return 'Caregiver Profile | MamaCare Uganda';
+  if (pathname === '/quick-care') return 'Quick Care | MamaCare Uganda';
+  if (pathname === '/track') return 'Track Booking | MamaCare Uganda';
+  if (pathname === '/signin') return 'Log In | MamaCare Uganda';
+  if (pathname === '/signup') return 'Create Account | MamaCare Uganda';
+  if (pathname === '/forgot-password') return 'Forgot Password | MamaCare Uganda';
+  if (pathname === '/reset-password') return 'Reset Password | MamaCare Uganda';
+  if (pathname === '/about') return 'About | MamaCare Uganda';
+  if (pathname === '/terms') return 'Terms of Service | MamaCare Uganda';
+  if (pathname === '/privacy') return 'Privacy Policy | MamaCare Uganda';
+  if (pathname === '/family') return 'Family Dashboard | MamaCare Uganda';
+  if (pathname === '/provider') return 'Caregiver Dashboard | MamaCare Uganda';
+  if (pathname === '/agency') return 'Agency Dashboard | MamaCare Uganda';
+  if (pathname === '/admin') return 'Admin Portal | MamaCare Uganda';
+  if (pathname.startsWith('/bookings')) return 'Bookings | MamaCare Uganda';
+  if (pathname === '/notifications') return 'Notifications | MamaCare Uganda';
+  if (pathname === '/profile') return 'Profile & Settings | MamaCare Uganda';
+  return DEFAULT_TITLE;
+}
+
+function RouteMetaAndScroll() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    document.title = getTitleForPath(pathname);
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+  }, [pathname]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <AppErrorBoundary>
       <BrowserRouter>
+        <RouteMetaAndScroll />
         <ToastProvider>
           <LookupsProvider>
             <AuthProvider>
               <Layout>
               <Routes>
                 <Route path="/" element={<HomePage />} />
+                <Route path="/services" element={<ServicesPage />} />
+                <Route path="/how-it-works" element={<HowItWorksPage />} />
+                <Route path="/for-caregivers" element={<ForCaregiversPage />} />
                 <Route path="/browse" element={<BrowseProvidersPage />} />
                 <Route path="/quick-care" element={<QuickCarePage />} />
                 <Route path="/track" element={<TrackBookingPage />} />
