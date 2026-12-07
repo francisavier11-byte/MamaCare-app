@@ -719,7 +719,13 @@ export async function executeFirestoreRequest<T>(
         if (serviceType && p.provider_type !== serviceType) {
           const hasSvc = p.services.some((s: Record<string, unknown>) => s.category_code === serviceType);
           const hasOffered = p.services_offered.includes(serviceType);
-          if (!hasSvc && !hasOffered) return false;
+          const babysitterFallback =
+            serviceType === 'babysitter' &&
+            (p.provider_type === 'nanny' ||
+              p.provider_type === 'emergency_cover' ||
+              p.services_offered.includes('nanny') ||
+              p.services_offered.includes('emergency_cover'));
+          if (!hasSvc && !hasOffered && !babysitterFallback) return false;
         }
         if (district && p.district !== district) return false;
         if (budgetMax > 0 && p.daily_rate_ugx > 0 && p.daily_rate_ugx > budgetMax) return false;

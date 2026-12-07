@@ -217,13 +217,22 @@ export const SERVICE_CATEGORIES = [
     sort_order: 1,
   },
   {
+    code: 'babysitter',
+    name: 'Babysitter',
+    description: 'Trusted short-term or occasional childcare for evenings, weekends, or a few hours.',
+    scope_of_practice: 'Non-medical supervision, feeding support, play, and settling.',
+    requires_cpr: false,
+    requires_license: false,
+    sort_order: 2,
+  },
+  {
     code: 'newborn_specialist',
     name: 'Newborn Care Specialist',
     description: 'Specialized support for newborns (0-3 months): feeding routines, soothing, safe sleep practices, bathing, and parent guidance.',
     scope_of_practice: 'Non-medical infant care and parent education only. Does not replace a pediatrician, nurse, or midwife.',
     requires_cpr: true,
     requires_license: false,
-    sort_order: 2,
+    sort_order: 3,
   },
   {
     code: 'postpartum_doula',
@@ -232,7 +241,7 @@ export const SERVICE_CATEGORIES = [
     scope_of_practice: 'Emotional, practical, educational, and non-clinical postpartum support only. Non-medical role.',
     requires_cpr: true,
     requires_license: false,
-    sort_order: 3,
+    sort_order: 4,
   },
   {
     code: 'night_nurse',
@@ -241,7 +250,7 @@ export const SERVICE_CATEGORIES = [
     scope_of_practice: 'Licensed nurses and midwives may work strictly within their legal Uganda Nurses and Midwives Council scope of practice.',
     requires_cpr: true,
     requires_license: true,
-    sort_order: 4,
+    sort_order: 5,
   },
   {
     code: 'mothers_helper',
@@ -250,7 +259,7 @@ export const SERVICE_CATEGORIES = [
     scope_of_practice: 'Non-medical household and practical assistance while parent or guardian remains present.',
     requires_cpr: false,
     requires_license: false,
-    sort_order: 5,
+    sort_order: 6,
   },
   {
     code: 'emergency_cover',
@@ -259,7 +268,7 @@ export const SERVICE_CATEGORIES = [
     scope_of_practice: 'Non-medical temporary care within verified caregiver credentials.',
     requires_cpr: false,
     requires_license: false,
-    sort_order: 6,
+    sort_order: 7,
   },
 ];
 

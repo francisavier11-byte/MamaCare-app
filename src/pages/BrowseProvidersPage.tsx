@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, SlidersHorizontal, Star, X } from 'lucide-react';
+import { CheckCircle2, Search, ShieldCheck, SlidersHorizontal, Star, X } from 'lucide-react';
 import { apiGet, formatUgx } from '../lib/api';
 import { useLookups } from '../context/LookupsContext';
 import { BadgeList, type BadgeItem } from '../components/BadgeList';
 import { ProviderAvatar } from '../components/CareIllustrations';
+import { LandingPhoto } from '../components/LandingPhoto';
+import { SERVICE_BROWSE_INFO } from '../data/landingContent';
 
 interface PublicProviderItem {
   id: string;
@@ -102,6 +104,8 @@ export function BrowseProvidersPage() {
   const categoryName = (code: string) =>
     lookups?.serviceCategories.find((c) => c.code === code)?.name || code;
 
+  const activeServiceInfo = serviceType ? SERVICE_BROWSE_INFO[serviceType] || null : null;
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-6 sm:py-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -122,6 +126,82 @@ export function BrowseProvidersPage() {
           <span>{filtersOpen ? 'Hide Filters' : 'Filters & Sort'}</span>
         </button>
       </div>
+
+      {activeServiceInfo && (
+        <section
+          aria-labelledby="selected-service-heading"
+          className="mt-6 rounded-2xl bg-white border border-mc-border p-5 sm:p-6 shadow-[0_6px_24px_rgba(44,62,92,0.04)] space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-6">
+            <div className="w-full sm:w-44 md:w-52 aspect-[4/3] rounded-xl overflow-hidden border border-mc-border bg-mc-light-blue shrink-0">
+              <LandingPhoto
+                src={activeServiceInfo.img}
+                alt={activeServiceInfo.alt}
+                priority
+                className="w-full h-full object-cover object-top"
+              />
+            </div>
+            <div className="space-y-2 min-w-0 flex-1">
+              <p className="text-[11px] font-bold tracking-[0.1em] uppercase text-mc-soft-blue">
+                SERVICE OVERVIEW
+              </p>
+              <h2
+                id="selected-service-heading"
+                className="font-display text-xl sm:text-2xl font-semibold text-mc-primary leading-snug"
+              >
+                {activeServiceInfo.title}
+              </h2>
+              <p className="text-[15px] sm:text-sm text-mc-muted leading-relaxed">
+                {activeServiceInfo.intro}
+              </p>
+              {activeServiceInfo.note && (
+                <div className="rounded-xl bg-mc-light-blush border border-mc-accent px-3.5 py-2.5 text-xs text-mc-primary inline-flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 text-mc-soft-blue shrink-0 mt-0.5" />
+                  <span>{activeServiceInfo.note}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 pt-4 border-t border-mc-border">
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold text-mc-primary">What they do</h3>
+              <ul className="space-y-1.5 text-[14px] sm:text-[13px] text-mc-muted leading-relaxed">
+                {activeServiceInfo.whatTheyDo.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-mc-soft-blue shrink-0 mt-1" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold text-mc-primary">When families choose this service</h3>
+              <ul className="space-y-1.5 text-[14px] sm:text-[13px] text-mc-muted leading-relaxed">
+                {activeServiceInfo.whenFamiliesChoose.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-mc-soft-blue shrink-0 mt-1" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold text-mc-primary">Typical requirements we check</h3>
+              <ul className="space-y-1.5 text-[14px] sm:text-[13px] text-mc-muted leading-relaxed">
+                {activeServiceInfo.typicalRequirements.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <ShieldCheck className="w-3.5 h-3.5 text-mc-soft-blue shrink-0 mt-1" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Filters Sidebar */}

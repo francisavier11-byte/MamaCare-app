@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { TESTIMONIALS } from '../data/testimonials';
 import { LandingPhoto } from '../components/LandingPhoto';
 import {
@@ -30,8 +30,6 @@ export function HomePage() {
     }, 5000);
     return () => window.clearInterval(timer);
   }, [testimonialPaused, activeTestimonial]);
-
-  const currentTestimonial = TESTIMONIALS[activeTestimonial] || TESTIMONIALS[0];
 
   return (
     <div className="home-landing bg-mc-bg text-mc-primary">
@@ -209,7 +207,7 @@ export function HomePage() {
       </section>
 
       {/* 4. How It Works Section */}
-      <section id="how-it-works" className="bg-mc-bg py-12 sm:py-20">
+      <section id="how-it-works" className="bg-mc-bg pt-12 pb-4 sm:pt-20 sm:pb-6">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <motion.div {...fadeUp} className="text-center max-w-lg mx-auto">
             <p className="text-[11px] font-bold tracking-[0.1em] uppercase text-mc-soft-blue">
@@ -254,7 +252,7 @@ export function HomePage() {
       </section>
 
       {/* 5. Testimonial Section (Automatic Slider) */}
-      <section className="bg-mc-bg py-12 sm:py-20">
+      <section className="bg-mc-bg pt-4 pb-12 sm:pt-6 sm:pb-20">
         <div
           className="max-w-6xl mx-auto px-4 sm:px-6"
           onMouseEnter={() => setTestimonialPaused(true)}
@@ -263,46 +261,53 @@ export function HomePage() {
           onTouchEnd={() => setTestimonialPaused(false)}
           onTouchCancel={() => setTestimonialPaused(false)}
         >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={activeTestimonial}
-              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
-              transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.45, ease: 'easeInOut' }}
-              className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-14 items-center"
-            >
-              <div className="md:col-span-5">
-                <div className="rounded-[24px] overflow-hidden border border-mc-border shadow-[0_12px_32px_rgba(44,62,92,0.06)] w-full h-[230px] sm:h-[260px] bg-mc-light-blue">
-                  <LandingPhoto
-                    src={currentTestimonial.photo}
-                    alt={
-                      currentTestimonial.alt ||
-                      `Testimonial photo from ${currentTestimonial.name} in ${currentTestimonial.area}`
-                    }
-                    fallbackBg="bg-mc-light-blue"
-                    priority
-                    className="w-full h-full object-cover object-top"
-                  />
-                </div>
-              </div>
-
-              <div className="md:col-span-7 space-y-3 min-w-0">
-                <span
-                  aria-hidden="true"
-                  className="block font-display text-4xl leading-none text-mc-accent select-none"
+          <div className="grid">
+            {TESTIMONIALS.map((item, idx) => {
+              const isActive = idx === activeTestimonial;
+              return (
+                <motion.div
+                  key={`${item.name}-${idx}`}
+                  initial={false}
+                  animate={{ opacity: isActive ? 1 : 0 }}
+                  transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.45, ease: 'easeInOut' }}
+                  aria-hidden={!isActive}
+                  className={`col-start-1 row-start-1 grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-14 items-start md:items-center ${
+                    isActive ? 'relative z-10' : 'pointer-events-none select-none z-0'
+                  }`}
                 >
-                  “
-                </span>
-                <blockquote className="max-w-[560px] font-display text-[16px] sm:text-[18px] font-normal italic text-mc-primary leading-[1.6]">
-                  &ldquo;{currentTestimonial.quote}&rdquo;
-                </blockquote>
-                <p className="text-[14px] text-mc-muted">
-                  — {currentTestimonial.name} · {currentTestimonial.role}, {currentTestimonial.area}
-                </p>
-              </div>
-            </motion.div>
-          </AnimatePresence>
+                  <div className="md:col-span-5">
+                    <div className="rounded-[24px] overflow-hidden border border-mc-border shadow-[0_12px_32px_rgba(44,62,92,0.06)] w-full h-[230px] sm:h-[260px] bg-mc-light-blue">
+                      <LandingPhoto
+                        src={item.photo}
+                        alt={
+                          item.alt ||
+                          `Testimonial photo from ${item.name} in ${item.area}`
+                        }
+                        fallbackBg="bg-mc-light-blue"
+                        priority
+                        className="w-full h-full object-cover object-top"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="md:col-span-7 space-y-3 min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className="block font-display text-4xl leading-none text-mc-accent select-none"
+                    >
+                      “
+                    </span>
+                    <blockquote className="max-w-[560px] font-display text-[16px] sm:text-[18px] font-normal italic text-mc-primary leading-[1.6]">
+                      &ldquo;{item.quote}&rdquo;
+                    </blockquote>
+                    <p className="text-[14px] text-mc-muted">
+                      — {item.name} · {item.role}, {item.area}
+                    </p>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
 
           {TESTIMONIALS.length > 1 && (
             <div className="mt-8 flex items-center justify-center gap-1.5" role="tablist" aria-label="Testimonials">
@@ -328,10 +333,6 @@ export function HomePage() {
               })}
             </div>
           )}
-
-          <p className="mt-3 text-center text-xs text-mc-muted">
-            Illustrative stories based on conversations with mothers in Uganda.
-          </p>
         </div>
       </section>
 

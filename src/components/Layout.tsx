@@ -148,7 +148,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     to="/quick-care"
                     className="hidden lg:inline-flex min-h-[42px] px-3.5 items-center justify-center rounded-full text-[13px] font-semibold text-mc-primary bg-mc-light-blush border border-mc-accent hover:bg-mc-accent/30 whitespace-nowrap shrink-0 transition-colors"
                   >
-                    Need care today? Quick Care
+                    Need Quick Care?
                   </Link>
                   <Link
                     to="/signin"
@@ -177,7 +177,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     to="/quick-care"
                     className="hidden sm:inline-flex min-h-[40px] px-3 items-center justify-center rounded-xl text-xs font-semibold text-mc-primary bg-mc-light-blush border border-mc-accent hover:bg-mc-accent/30 whitespace-nowrap shrink-0 transition-colors"
                   >
-                    Need care today? Quick Care
+                    Need Quick Care?
                   </Link>
                   <Link
                     to="/signin"
@@ -367,7 +367,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     onClick={() => setDrawerOpen(false)}
                     className="min-h-[48px] px-3 flex items-center rounded-xl text-base font-semibold bg-mc-light-blush border border-mc-accent text-mc-primary mb-2"
                   >
-                    Need care today? Quick Care
+                    Need Quick Care?
                   </Link>
                   <Link
                     to="/track"
