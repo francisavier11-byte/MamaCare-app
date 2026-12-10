@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Calendar,
@@ -11,6 +12,7 @@ import {
   Lock,
   LocateFixed,
   MapPin,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Star,
@@ -33,6 +35,14 @@ import {
 } from '../lib/firebase';
 import { getPaymentSettings } from '../lib/payments';
 import {
+  isValidNin,
+  maskNin,
+  normalizeNin,
+  verifyNIN,
+  type NinVerificationStatus,
+} from '../lib/nira';
+import {
+  checkNinAlreadyVerified,
   checkQuickCareDailyLimit,
   ensureAnonymousAuth,
   fetchQuickCareCaregiverById,
@@ -99,11 +109,16 @@ export function QuickCarePage() {
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [safetyConsentsAccepted, setSafetyConsentsAccepted] = useState(false);
   const [photoFile, setPhotoFile] = useState<PreparedVerificationFile | null>(null);
-  const [idFile, setIdFile] = useState<PreparedVerificationFile | null>(null);
   const [processingPhoto, setProcessingPhoto] = useState(false);
-  const [processingId, setProcessingId] = useState(false);
   const photoPreviewRef = useRef<string | null>(null);
-  const idPreviewRef = useRef<string | null>(null);
+
+  const [nin, setNin] = useState('');
+  const [ninMaskedLocked, setNinMaskedLocked] = useState(false);
+  const [ninStatus, setNinStatus] = useState<NinVerificationStatus>('not_verified');
+  const [ninVerifiedName, setNinVerifiedName] = useState<string | null>(null);
+  const [ninMessage, setNinMessage] = useState('');
+  const [ninValidationError, setNinValidationError] = useState('');
+  const [ninAlreadyVerified, setNinAlreadyVerified] = useState(false);
 
   // Step 5: Caregiver matching
   const [preselectedCaregiver, setPreselectedCaregiver] = useState<QuickCareCaregiverMatch | null>(null);
@@ -162,11 +177,10 @@ export function QuickCarePage() {
     }
   }, [user]);
 
-  // Revoke preview ObjectURLs on unmount
+  // Revoke preview ObjectURL on unmount
   useEffect(() => {
     return () => {
       if (photoPreviewRef.current) URL.revokeObjectURL(photoPreviewRef.current);
-      if (idPreviewRef.current) URL.revokeObjectURL(idPreviewRef.current);
     };
   }, []);
 
@@ -190,7 +204,13 @@ export function QuickCarePage() {
   );
 
   const unitPrice = selectedCaregiver ? selectedCaregiver.unitPriceUgx : selectedService.defaultRateUgx;
-  const totalAmount = Math.round(unitPrice * Math.max(1, quantity));
+  const careSubtotal = Math.round(unitPrice * Math.max(1, quantity));
+  const configuredVerificationFee = Math.max(
+    0,
+    Math.round(paymentSettings.verificationFee ?? DEFAULT_PAYMENT_SETTINGS.verificationFee)
+  );
+  const effectiveVerificationFee = ninAlreadyVerified ? 0 : configuredVerificationFee;
+  const totalAmount = careSubtotal + effectiveVerificationFee;
 
   const areaSuggestions = useMemo(
     () => UGANDA_DISTRICTS.find((d) => d.name === district)?.areas || [],
@@ -245,35 +265,75 @@ export function QuickCarePage() {
     );
   };
 
-  const handleFileSelect = async (
-    file: File | undefined,
-    kind: 'photo' | 'national_id'
-  ) => {
+  const handleFileSelect = async (file: File | undefined) => {
     if (!file) return;
     if (!consentAccepted || !safetyConsentsAccepted) {
-      showToast('Please tick both consent boxes before uploading verification photos.', 'error');
+      showToast('Please tick both consent boxes before uploading your profile photo.', 'error');
       return;
     }
-    if (kind === 'photo') setProcessingPhoto(true);
-    else setProcessingId(true);
-
+    setProcessingPhoto(true);
     try {
-      const prepared = await prepareVerificationFileForUpload(file, kind);
-      if (kind === 'photo') {
-        if (photoPreviewRef.current) URL.revokeObjectURL(photoPreviewRef.current);
-        photoPreviewRef.current = prepared.previewUrl;
-        setPhotoFile(prepared);
-      } else {
-        if (idPreviewRef.current) URL.revokeObjectURL(idPreviewRef.current);
-        idPreviewRef.current = prepared.previewUrl;
-        setIdFile(prepared);
-      }
+      const prepared = await prepareVerificationFileForUpload(file);
+      if (photoPreviewRef.current) URL.revokeObjectURL(photoPreviewRef.current);
+      photoPreviewRef.current = prepared.previewUrl;
+      setPhotoFile(prepared);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not process file.', 'error');
     } finally {
-      if (kind === 'photo') setProcessingPhoto(false);
-      else setProcessingId(false);
+      setProcessingPhoto(false);
     }
+  };
+
+  const handleVerifyNin = async () => {
+    if (!consentAccepted || !safetyConsentsAccepted) {
+      showToast('Please accept both consent boxes above before verifying your NIN.', 'error');
+      return;
+    }
+    const cleanNin = normalizeNin(nin);
+    if (!isValidNin(cleanNin)) {
+      setNinValidationError('Please enter a valid 14-character NIN using only letters and numbers (no spaces).');
+      return;
+    }
+    setNinValidationError('');
+    setNinMaskedLocked(true);
+    setNinStatus('verifying');
+    setNinMessage('Verifying…');
+
+    try {
+      const alreadyVerified = await checkNinAlreadyVerified(cleanNin);
+      if (alreadyVerified) {
+        setNinAlreadyVerified(true);
+        setNinStatus('verified');
+        setNinMessage('NIN verified ✓');
+        showToast('This NIN is already verified — verification fee waived (UGX 0).');
+        return;
+      }
+
+      const result = await verifyNIN(cleanNin);
+      setNinAlreadyVerified(false);
+      setNinStatus(result.status);
+      setNinVerifiedName(result.fullName);
+      setNinMessage(result.message);
+      if (result.status === 'failed') {
+        showToast(result.message || 'Verification failed — check your NIN and try again.', 'error');
+      }
+    } catch (err) {
+      setNinStatus('failed');
+      setNinVerifiedName(null);
+      setNinMessage(
+        err instanceof Error ? err.message : 'Verification failed — check your NIN and try again'
+      );
+    }
+  };
+
+  const handleResetNin = () => {
+    setNin('');
+    setNinMaskedLocked(false);
+    setNinStatus('not_verified');
+    setNinVerifiedName(null);
+    setNinMessage('');
+    setNinValidationError('');
+    setNinAlreadyVerified(false);
   };
 
   const handleNextStep = async () => {
@@ -339,10 +399,25 @@ export function QuickCarePage() {
         showToast('Please accept both safety and verification consent checkboxes to continue.', 'error');
         return;
       }
-      if (!photoFile || !idFile) {
-        showToast('Please upload both your profile photo and National ID (front side).', 'error');
+      if (!photoFile) {
+        showToast('Please upload your profile photo.', 'error');
         return;
       }
+      if (!isValidNin(nin)) {
+        setNinValidationError('Please enter a valid 14-character NIN using only letters and numbers (no spaces).');
+        showToast('Please enter your 14-character NIN.', 'error');
+        return;
+      }
+      if (ninStatus !== 'verified' && ninStatus !== 'pending_verification') {
+        showToast(
+          ninStatus === 'failed'
+            ? 'Verification failed — please check your NIN and retry verification.'
+            : 'Please verify your NIN before continuing.',
+          'error'
+        );
+        return;
+      }
+      setNinMaskedLocked(true);
       setStep(5);
       return;
     }
@@ -354,8 +429,8 @@ export function QuickCarePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!photoFile || !idFile) {
-      showToast('Missing verification files. Please go back to Step 4.', 'error');
+    if (!photoFile || !isValidNin(nin) || (ninStatus !== 'verified' && ninStatus !== 'pending_verification')) {
+      showToast('Missing profile photo or NIN verification. Please complete Step 4.', 'error');
       setStep(4);
       return;
     }
@@ -379,7 +454,9 @@ export function QuickCarePage() {
         consentAccepted,
         safetyConsentsAccepted,
         photoFile,
-        idFile,
+        nin,
+        ninVerificationStatus: ninStatus === 'verified' ? 'verified' : 'pending_verification',
+        ninVerifiedName,
         selectedCaregiver,
         payerPhone: payerPhone || phone,
         network,
@@ -927,7 +1004,7 @@ export function QuickCarePage() {
             <div>
               <h2 className="font-display text-xl font-semibold text-mc-primary">4. Safety consents &amp; verification</h2>
               <p className="text-sm text-mc-muted mt-0.5">
-                Accept our family safety rules, then upload a clear profile photo and your National ID (front side).
+                Accept our family safety rules, then upload a clear profile photo and verify your Ugandan National Identification Number (NIN).
               </p>
             </div>
 
@@ -952,7 +1029,7 @@ export function QuickCarePage() {
                   className="w-5 h-5 mt-0.5 accent-mc-primary shrink-0"
                 />
                 <span className="text-sm text-mc-primary leading-relaxed">
-                  I agree that MamaCare may store my National ID and profile photo to verify bookings and keep caregivers safe. Only MamaCare admins can see them.
+                  I agree that MamaCare may use my NIN to verify my identity through NIRA, and store my NIN and profile photo to keep caregivers safe. Only MamaCare admins can see them.
                 </span>
               </label>
             </div>
@@ -978,7 +1055,7 @@ export function QuickCarePage() {
                     accept=".jpg,.jpeg,.png,image/jpeg,image/png"
                     className="sr-only"
                     onChange={(e) => {
-                      void handleFileSelect(e.target.files?.[0], 'photo');
+                      void handleFileSelect(e.target.files?.[0]);
                       e.target.value = '';
                     }}
                   />
@@ -1000,52 +1077,123 @@ export function QuickCarePage() {
                 )}
               </div>
 
-              {/* National ID upload */}
+              {/* NIN entry & verification */}
               <div className={`rounded-2xl border border-mc-border p-4 space-y-3 ${!(consentAccepted && safetyConsentsAccepted) ? 'opacity-60' : ''}`}>
                 <div>
-                  <p className="text-sm font-semibold text-mc-primary">National ID (front side)</p>
-                  <p className="text-xs text-mc-muted">JPG or PNG · compressed under 500KB</p>
+                  <label htmlFor="qc-nin" className="block text-sm font-semibold text-mc-primary">
+                    National Identification Number (NIN)
+                  </label>
+                  <p className="text-xs text-mc-muted">14 letters &amp; numbers · no spaces</p>
                 </div>
 
-                <label
-                  className={`min-h-[48px] px-4 rounded-xl border border-dashed border-mc-soft-blue bg-mc-bg hover:bg-mc-light-blue text-mc-primary text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
-                    consentAccepted && safetyConsentsAccepted ? 'cursor-pointer' : 'cursor-not-allowed'
-                  }`}
-                >
-                  <Upload className="w-4 h-4 text-mc-soft-blue" />
-                  <span>{processingId ? 'Compressing...' : idFile ? 'Replace National ID' : 'Upload National ID'}</span>
-                  <input
-                    type="file"
-                    disabled={!(consentAccepted && safetyConsentsAccepted) || processingId}
-                    accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-                    className="sr-only"
-                    onChange={(e) => {
-                      void handleFileSelect(e.target.files?.[0], 'national_id');
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-
-                {idFile && (
-                  <div className="rounded-xl border border-mc-border bg-mc-bg p-3 space-y-2">
-                    {idFile.previewUrl && (
-                      <img
-                        src={idFile.previewUrl}
-                        alt="National ID preview"
-                        className="w-full h-36 object-cover rounded-lg border border-mc-border"
-                      />
-                    )}
-                    <p className="text-[11px] text-mc-muted truncate">
-                      {idFile.fileName} · {formatFileSize(idFile.compressedSize)} (under 500KB)
-                    </p>
+                {ninMaskedLocked && nin ? (
+                  <div className="min-h-[44px] rounded-xl border border-mc-border bg-mc-bg px-3 flex items-center justify-between gap-2">
+                    <span className="font-mono text-sm font-semibold text-mc-primary tracking-wider">
+                      {maskNin(nin)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={ninStatus === 'verifying'}
+                      onClick={handleResetNin}
+                      className="text-xs font-semibold text-mc-soft-blue hover:text-mc-primary disabled:opacity-50"
+                    >
+                      Change
+                    </button>
                   </div>
+                ) : (
+                  <input
+                    id="qc-nin"
+                    type="text"
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={14}
+                    disabled={!(consentAccepted && safetyConsentsAccepted) || ninStatus === 'verifying'}
+                    value={nin}
+                    onChange={(e) => {
+                      const clean = normalizeNin(e.target.value);
+                      setNin(clean);
+                      setNinValidationError('');
+                      setNinAlreadyVerified(false);
+                      if (ninStatus !== 'not_verified') {
+                        setNinStatus('not_verified');
+                        setNinVerifiedName(null);
+                        setNinMessage('');
+                      }
+                      if (clean.length === 14) {
+                        setNinMaskedLocked(true);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (nin.length > 0) setNinMaskedLocked(true);
+                    }}
+                    placeholder="e.g. CM90012345ABCD"
+                    className="w-full min-h-[44px] rounded-xl border border-mc-border px-3 font-mono text-base sm:text-sm uppercase text-mc-primary"
+                  />
                 )}
+
+                {ninValidationError && (
+                  <p className="text-xs font-medium text-mc-accent flex items-start gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{ninValidationError}</span>
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={!(consentAccepted && safetyConsentsAccepted) || ninStatus === 'verifying'}
+                    onClick={() => void handleVerifyNin()}
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-mc-primary hover:bg-mc-soft-blue disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    {ninStatus === 'failed' ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Retry NIN verification — {formatUgx(configuredVerificationFee)}</span>
+                      </>
+                    ) : ninStatus === 'verifying' ? (
+                      <span>Verifying…</span>
+                    ) : ninAlreadyVerified ? (
+                      <span>NIN verified ✓ — UGX 0</span>
+                    ) : (
+                      <span>Verify NIN — {formatUgx(configuredVerificationFee)}</span>
+                    )}
+                  </button>
+                </div>
+
+                {/* Status line under field */}
+                <div className="pt-0.5">
+                  {ninStatus === 'not_verified' && (
+                    <p className="text-xs text-mc-muted">Status: Not verified</p>
+                  )}
+                  {ninStatus === 'verifying' && (
+                    <p className="text-xs font-medium text-mc-soft-blue">Status: Verifying…</p>
+                  )}
+                  {ninStatus === 'verified' && (
+                    <div className="rounded-lg bg-mc-light-blue border border-mc-soft-blue/40 px-3 py-2 text-xs font-semibold text-mc-soft-blue">
+                      NIN verified ✓
+                      {ninVerifiedName ? ` · ${ninVerifiedName}` : ''}
+                      {ninAlreadyVerified ? ' (previously verified · UGX 0 fee)' : ''}
+                    </div>
+                  )}
+                  {ninStatus === 'pending_verification' && (
+                    <div className="rounded-lg bg-mc-light-blue border border-mc-soft-blue/40 px-3 py-2 text-xs font-medium text-mc-soft-blue">
+                      We&apos;ll verify your NIN shortly
+                    </div>
+                  )}
+                  {ninStatus === 'failed' && (
+                    <div className="rounded-lg bg-mc-light-blush border border-mc-accent px-3 py-2 text-xs font-medium text-mc-primary">
+                      {ninMessage || 'Verification failed — check your NIN and try again'}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
             <div className="flex items-center gap-2 text-xs text-mc-muted">
               <ShieldCheck className="w-4 h-4 text-mc-soft-blue shrink-0" />
-              <span>Photos are compressed under 500KB and stored privately so only MamaCare admins can view them.</span>
+              <span>Your profile photo is compressed under 500KB and your NIN and photo are stored privately so only MamaCare admins can view them.</span>
             </div>
           </div>
         )}
@@ -1187,6 +1335,20 @@ export function QuickCarePage() {
                 <span className="text-mc-muted">Caregiver</span>
                 <span className="font-medium text-mc-primary text-right">
                   {selectedCaregiver ? selectedCaregiver.fullName : 'MamaCare assigns best match'}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2 pt-2 border-t border-mc-border">
+                <span className="text-mc-muted">
+                  Care subtotal ({quantity} {quantity === 1 ? 'day/shift' : 'days/shifts'})
+                </span>
+                <span className="font-medium text-mc-primary font-mono">{formatUgx(careSubtotal)}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-mc-muted">
+                  NIN verification fee{effectiveVerificationFee === 0 ? ' (already verified)' : ''}
+                </span>
+                <span className="font-medium text-mc-primary font-mono">
+                  {formatUgx(effectiveVerificationFee)}
                 </span>
               </div>
               <div className="pt-2 border-t border-mc-border flex justify-between gap-2 text-base">

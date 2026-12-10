@@ -30,6 +30,8 @@ import {
   storage,
   type MomoNetwork,
 } from './firebase';
+import { getPaymentSettings } from './payments';
+import { isValidNin, maskNin, normalizeNin } from './nira';
 
 export type QuickCareServiceCode =
   | 'nanny'
@@ -134,7 +136,9 @@ export interface QuickCareSubmitInput {
   consentAccepted: boolean;
   safetyConsentsAccepted: boolean;
   photoFile: PreparedVerificationFile;
-  idFile: PreparedVerificationFile;
+  nin: string;
+  ninVerificationStatus: 'verified' | 'pending_verification';
+  ninVerifiedName: string | null;
   selectedCaregiver: QuickCareCaregiverMatch | null;
   payerPhone: string;
   network: MomoNetwork;
@@ -146,6 +150,8 @@ export interface QuickCareSubmitResult {
   paymentId: string;
   referenceCode: string;
   trackingHash: string;
+  careSubtotal: number;
+  verificationFee: number;
   totalAmount: number;
   normalizedPhone: string;
   providerName: string;
@@ -197,6 +203,25 @@ export function computeUidRateLimitKey(uid: string, dateKey = getUtcDateKey()): 
 export function computeTrackingHash(referenceCode: string, normalizedPhone: string): Promise<string> {
   const cleanCode = referenceCode.trim().toUpperCase();
   return sha256Hex(`mc_track|${cleanCode}|${normalizedPhone}`);
+}
+
+export function computeNinHash(rawNin: string): Promise<string> {
+  return sha256Hex(`mc_nin|${normalizeNin(rawNin)}`);
+}
+
+export async function checkNinAlreadyVerified(rawNin: string): Promise<boolean> {
+  const cleanNin = normalizeNin(rawNin);
+  if (!isValidNin(cleanNin)) {
+    throw new Error('Please enter a valid 14-character NIN using only letters and numbers (no spaces).');
+  }
+  await ensureAnonymousAuth();
+  const ninHash = await computeNinHash(cleanNin);
+  try {
+    const snap = await getDoc(doc(db, 'verifiedNins', ninHash));
+    return snap.exists() && snap.data()?.verified === true;
+  } catch {
+    return false;
+  }
 }
 
 export function generateQuickCareRefCode(): string {
@@ -259,8 +284,7 @@ function renderScaledJpeg(img: HTMLImageElement, maxDim: number, quality: number
 }
 
 export async function prepareVerificationFileForUpload(
-  file: File,
-  kind: 'photo' | 'national_id'
+  file: File
 ): Promise<PreparedVerificationFile> {
   validateVerificationFile(file);
 
@@ -273,22 +297,13 @@ export async function prepareVerificationFileForUpload(
       i.src = objectUrl;
     });
 
-    const attempts: [number, number][] =
-      kind === 'photo'
-        ? [
-            [800, 0.82],
-            [800, 0.68],
-            [680, 0.56],
-            [540, 0.45],
-            [440, 0.36],
-          ]
-        : [
-            [1280, 0.84],
-            [1200, 0.72],
-            [1040, 0.60],
-            [880, 0.48],
-            [720, 0.38],
-          ];
+    const attempts: [number, number][] = [
+      [800, 0.82],
+      [800, 0.68],
+      [680, 0.56],
+      [540, 0.45],
+      [440, 0.36],
+    ];
 
     let chosenBlob: Blob | null = null;
     for (const [maxDim, quality] of attempts) {
@@ -594,8 +609,15 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
   if (!input.consentAccepted || !input.safetyConsentsAccepted) {
     throw new Error('Please accept all safety and verification consents before submitting.');
   }
-  if (!input.photoFile || !input.idFile) {
-    throw new Error('Please upload both your profile photo and National ID (front side).');
+  if (!input.photoFile) {
+    throw new Error('Please upload your profile photo.');
+  }
+  const cleanNin = normalizeNin(input.nin);
+  if (!isValidNin(cleanNin)) {
+    throw new Error('Please enter a valid 14-character National Identification Number (NIN).');
+  }
+  if (input.ninVerificationStatus !== 'verified' && input.ninVerificationStatus !== 'pending_verification') {
+    throw new Error('Please verify your NIN before continuing.');
   }
 
   const normalizedPayerPhone = normalizeUgPhone(input.payerPhone);
@@ -608,8 +630,14 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
   }
 
   // Enforce max 3 Quick Care booking attempts per phone number AND per guest session per day
-  const { rateLimitKey, uidRateLimitKey, dateKey, currentCount, uidCurrentCount } =
-    await checkQuickCareDailyLimit(normalizedPhone);
+  const [{ rateLimitKey, uidRateLimitKey, dateKey, currentCount, uidCurrentCount }, paymentSettings, ninAlreadyVerified, ninHash] =
+    await Promise.all([
+      checkQuickCareDailyLimit(normalizedPhone),
+      getPaymentSettings(),
+      checkNinAlreadyVerified(cleanNin),
+      computeNinHash(cleanNin),
+    ]);
+
   if (currentCount >= 3 || uidCurrentCount >= 3) {
     throw new Error(
       'You have reached the daily limit of 3 Quick Care booking attempts today. Track an existing booking at /track or contact WhatsApp support.'
@@ -621,7 +649,11 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
     1000,
     Math.round(input.selectedCaregiver ? input.selectedCaregiver.unitPriceUgx : serviceMeta.defaultRateUgx)
   );
-  const totalAmount = Math.round(unitPrice * quantity);
+  const careSubtotal = Math.round(unitPrice * quantity);
+  const verificationFee = ninAlreadyVerified
+    ? 0
+    : Math.max(0, Math.round(paymentSettings.verificationFee ?? 1000));
+  const totalAmount = careSubtotal + verificationFee;
 
   const startDate = new Date(`${input.date}T${cleanTime.length === 5 ? cleanTime : '08:00'}:00`);
   const safeStart = Number.isNaN(startDate.getTime()) ? new Date(`${input.date}T08:00:00`) : startDate;
@@ -642,21 +674,14 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
     trackingHash = await computeTrackingHash(referenceCode, normalizedPhone);
   }
 
-  // Upload verification files strictly to private per-user folder in Firebase Storage
+  // Upload profile photo strictly to private per-user folder in Firebase Storage
   const photoPath = `quickCarePrivate/${uid}/${bookingId}/profile_photo.${input.photoFile.extension}`;
-  const idPath = `quickCarePrivate/${uid}/${bookingId}/national_id.${input.idFile.extension}`;
 
   try {
-    await Promise.all([
-      uploadBytes(ref(storage, photoPath), input.photoFile.blob, {
-        contentType: input.photoFile.contentType,
-        customMetadata: { ownerUid: uid, bookingId, docKind: 'profile_photo' },
-      }),
-      uploadBytes(ref(storage, idPath), input.idFile.blob, {
-        contentType: input.idFile.contentType,
-        customMetadata: { ownerUid: uid, bookingId, docKind: 'national_id' },
-      }),
-    ]);
+    await uploadBytes(ref(storage, photoPath), input.photoFile.blob, {
+      contentType: input.photoFile.contentType,
+      customMetadata: { ownerUid: uid, bookingId, docKind: 'profile_photo' },
+    });
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err || '');
     const errCode =
@@ -674,7 +699,7 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
         'Firebase Storage is not enabled on this project yet (bucket focused-quartet-qdrm3.firebasestorage.app returned Not Found). Please enable Storage in Firebase Console and publish storage.rules.'
       );
     }
-    throw new Error(mapFirebaseError(err, 'Could not upload your verification files to Firebase Storage. Please try again.'));
+    throw new Error(mapFirebaseError(err, 'Could not upload your profile photo to Firebase Storage. Please try again.'));
   }
 
   const providerId = input.selectedCaregiver ? input.selectedCaregiver.id : 'unassigned';
@@ -701,7 +726,14 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
 
   const batch = writeBatch(db);
 
-  // 1. Booking document (marked guest: true + isQuickCare: true)
+  const effectiveNinStatus: 'verified' | 'pending_verification' =
+    ninAlreadyVerified || input.ninVerificationStatus === 'verified'
+      ? 'verified'
+      : 'pending_verification';
+  const effectiveQuickVerificationStatus = effectiveNinStatus === 'verified' ? 'approved' : 'pending';
+  const cleanVerifiedName = input.ninVerifiedName ? input.ninVerifiedName.trim().slice(0, 160) : null;
+
+  // 1. Booking document (marked guest: true + isQuickCare: true; never includes raw NIN)
   batch.set(bookingRef, {
     familyId: uid,
     providerId,
@@ -721,6 +753,8 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
     startTime: cleanTime,
     quantity,
     unitPrice,
+    careSubtotal,
+    verificationFee,
     startAt: safeStart.toISOString(),
     endAt: endDate.toISOString(),
     bookingType: serviceMeta.bookingType,
@@ -740,7 +774,9 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
     guest: true,
     referenceCode,
     assignmentMode,
-    quickCareVerificationStatus: 'pending',
+    quickCareVerificationStatus: effectiveQuickVerificationStatus,
+    ninVerificationStatus: effectiveNinStatus,
+    ninHash,
     trackingHash,
     rateLimitKey,
     uidRateLimitKey,
@@ -772,12 +808,16 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
     photoPath,
     photoFileName: input.photoFile.fileName.slice(0, 200),
     photoContentType: input.photoFile.contentType,
-    idPath,
-    idFileName: input.idFile.fileName.slice(0, 200),
-    idContentType: input.idFile.contentType,
+    nin: cleanNin,
+    ninMasked: maskNin(cleanNin),
+    ninHash,
+    ninVerificationStatus: effectiveNinStatus,
+    ninVerifiedName: cleanVerifiedName,
+    ninVerifiedAt: effectiveNinStatus === 'verified' ? serverTimestamp() : null,
+    verificationFee,
     consentAccepted: true,
     safetyConsentsAccepted: true,
-    verificationStatus: 'pending',
+    verificationStatus: effectiveQuickVerificationStatus,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -789,6 +829,15 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
     }
   }
   batch.set(doc(db, 'quickCareVerifications', bookingId), verificationPayload);
+
+  if (effectiveNinStatus === 'verified' && !ninAlreadyVerified) {
+    batch.set(doc(db, 'verifiedNins', ninHash), {
+      verified: true,
+      status: 'verified',
+      verifiedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
 
   // 3. Payment document (marked guest: true)
   batch.set(paymentRef, {
@@ -884,6 +933,8 @@ export async function submitQuickCareBooking(input: QuickCareSubmitInput): Promi
     paymentId,
     referenceCode,
     trackingHash,
+    careSubtotal,
+    verificationFee,
     totalAmount,
     normalizedPhone,
     providerName,

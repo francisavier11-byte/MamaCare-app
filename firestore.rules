@@ -419,6 +419,8 @@ service cloud.firestore {
           (!('total' in d) || (d.total is int && d.total > 0 && d.total == d.totalAmount)) &&
           (!('quantity' in d) || (d.quantity is int && d.quantity >= 1 && d.quantity <= 90)) &&
           (!('unitPrice' in d) || (d.unitPrice is int && d.unitPrice >= 0)) &&
+          (!('careSubtotal' in d) || (d.careSubtotal is int && d.careSubtotal >= 0)) &&
+          (!('verificationFee' in d) || (d.verificationFee is int && d.verificationFee >= 0 && d.verificationFee <= 1000000)) &&
           (!('date' in d) || isStr(d.date, 8, 32)) &&
           (!('commissionAmount' in d) || (d.commissionAmount is int && d.commissionAmount >= 0)) &&
           (!('providerAmount' in d) || (d.providerAmount is int && d.providerAmount >= 0)) &&
@@ -440,6 +442,8 @@ service cloud.firestore {
           (!('landmark' in d) || isOptStr(d.get('landmark', null), 200)) &&
           (!('assignmentMode' in d) || d.assignmentMode in ['selected', 'admin_assign', 'assigned']) &&
           (!('quickCareVerificationStatus' in d) || d.quickCareVerificationStatus in ['pending', 'approved', 'rejected']) &&
+          (!('ninVerificationStatus' in d) || d.ninVerificationStatus in ['verified', 'pending_verification', 'failed']) &&
+          (!('ninHash' in d) || isValidId(d.ninHash)) &&
           (!('trackingHash' in d) || isValidId(d.trackingHash)) &&
           (!('rateLimitKey' in d) || isValidId(d.rateLimitKey)) &&
           (!('uidRateLimitKey' in d) || (d.uidRateLimitKey is string && d.uidRateLimitKey.size() <= 160)) &&
@@ -462,7 +466,8 @@ service cloud.firestore {
           d.unitPrice > 0 &&
           d.total is int &&
           d.total > 0 &&
-          d.total == d.unitPrice * d.quantity &&
+          (!('careSubtotal' in d) || d.careSubtotal == d.unitPrice * d.quantity) &&
+          d.total == (d.unitPrice * d.quantity) + d.get('verificationFee', 0) &&
           d.totalAmount == d.total &&
           !('commissionAmount' in d) &&
           !('providerAmount' in d) &&
@@ -768,7 +773,10 @@ service cloud.firestore {
       function validPaymentSettings(d) {
         return isValidId(settingId) &&
           d.keys().hasAll(['commissionPercent', 'paymentMode', 'platformMomoNumber', 'platformMomoName', 'updatedAt']) &&
-          d.keys().hasOnly(['commissionPercent', 'paymentMode', 'platformMomoNumber', 'platformMomoName', 'updatedAt']) &&
+          d.keys().hasOnly([
+            'commissionPercent', 'paymentMode', 'platformMomoNumber',
+            'platformMomoName', 'verificationFee', 'updatedAt'
+          ]) &&
           d.commissionPercent is number &&
           d.commissionPercent >= 0 &&
           d.commissionPercent <= 40 &&
@@ -777,6 +785,7 @@ service cloud.firestore {
           (d.platformMomoNumber == '' || isValidUgPhone(d.platformMomoNumber)) &&
           d.platformMomoName is string &&
           d.platformMomoName.size() <= 120 &&
+          (!('verificationFee' in d) || (d.verificationFee is int && d.verificationFee >= 0 && d.verificationFee <= 1000000)) &&
           d.updatedAt == request.time;
       }
 
@@ -803,11 +812,21 @@ service cloud.firestore {
     // =========================================================================
     match /quickCareVerifications/{bookingId} {
       function validQuickCareVerificationCreate(d) {
+        let hasLegacyId = ('idPath' in d) &&
+          isStr(d.idPath, 10, 300) &&
+          d.idPath.matches('^quickCarePrivate/' + request.auth.uid + '/.*') &&
+          isStr(d.get('idFileName', ''), 1, 200) &&
+          d.get('idContentType', '') in ['image/jpeg', 'image/png'];
+        let hasNin = ('nin' in d) &&
+          isStr(d.nin, 14, 14) &&
+          d.nin.matches('^[A-Z0-9]{14}$') &&
+          isStr(d.get('ninMasked', ''), 4, 24) &&
+          isValidId(d.get('ninHash', '')) &&
+          d.get('ninVerificationStatus', '') in ['verified', 'pending_verification'];
         return isValidId(bookingId) &&
           d.keys().hasAll([
             'bookingId', 'familyId', 'guestName', 'guestPhone', 'district', 'area', 'landmark',
             'photoPath', 'photoFileName', 'photoContentType',
-            'idPath', 'idFileName', 'idContentType',
             'consentAccepted', 'safetyConsentsAccepted', 'verificationStatus', 'createdAt', 'updatedAt'
           ]) &&
           d.keys().hasOnly([
@@ -815,6 +834,7 @@ service cloud.firestore {
             'district', 'area', 'landmark', 'gpsLat', 'gpsLng', 'gpsAccuracyMeters',
             'photoPath', 'photoFileName', 'photoContentType',
             'idPath', 'idFileName', 'idContentType',
+            'nin', 'ninMasked', 'ninHash', 'ninVerificationStatus', 'ninVerifiedName', 'ninVerifiedAt', 'verificationFee',
             'consentAccepted', 'safetyConsentsAccepted', 'verificationStatus', 'rejectionReason',
             'createdAt', 'updatedAt'
           ]) &&
@@ -830,13 +850,16 @@ service cloud.firestore {
           d.photoPath.matches('^quickCarePrivate/' + request.auth.uid + '/.*') &&
           isStr(d.photoFileName, 1, 200) &&
           d.photoContentType in ['image/jpeg', 'image/png'] &&
-          isStr(d.idPath, 10, 300) &&
-          d.idPath.matches('^quickCarePrivate/' + request.auth.uid + '/.*') &&
-          isStr(d.idFileName, 1, 200) &&
-          d.idContentType in ['image/jpeg', 'image/png'] &&
+          (hasLegacyId || hasNin) &&
+          (!('ninVerifiedName' in d) || isOptStr(d.ninVerifiedName, 160)) &&
+          (!('ninVerifiedAt' in d) || d.ninVerifiedAt == null || d.ninVerifiedAt == request.time) &&
+          (!('verificationFee' in d) || (d.verificationFee is int && d.verificationFee >= 0 && d.verificationFee <= 1000000)) &&
           d.consentAccepted == true &&
           d.safetyConsentsAccepted == true &&
-          d.verificationStatus == 'pending' &&
+          (
+            d.verificationStatus == 'pending' ||
+            (hasNin && d.verificationStatus == 'approved' && d.get('ninVerificationStatus', '') == 'verified')
+          ) &&
           d.createdAt == request.time &&
           d.updatedAt == request.time;
       }
@@ -847,9 +870,13 @@ service cloud.firestore {
           d.bookingId == prev.bookingId &&
           d.familyId == prev.familyId &&
           d.photoPath == prev.photoPath &&
-          d.idPath == prev.idPath &&
+          d.get('idPath', null) == prev.get('idPath', null) &&
+          d.get('nin', null) == prev.get('nin', null) &&
+          d.get('ninHash', null) == prev.get('ninHash', null) &&
           d.consentAccepted == prev.consentAccepted &&
           d.verificationStatus in ['pending', 'approved', 'rejected'] &&
+          (!('ninVerificationStatus' in d) || d.ninVerificationStatus in ['verified', 'pending_verification', 'failed']) &&
+          (!('ninVerifiedAt' in d) || d.ninVerifiedAt == null || d.ninVerifiedAt == request.time || d.ninVerifiedAt == prev.get('ninVerifiedAt', null)) &&
           (!('rejectionReason' in d) || isOptStr(d.rejectionReason, 500)) &&
           d.createdAt == prev.createdAt &&
           d.updatedAt == request.time;
@@ -970,6 +997,31 @@ service cloud.firestore {
         incoming().dateKey == existing().dateKey &&
         incoming().updatedAt == request.time;
       allow delete: if false;
+    }
+
+    // =========================================================================
+    // Verified NIN Hashes (Zero PII — Allows Charge-Once Fee Check)
+    // =========================================================================
+    match /verifiedNins/{ninHash} {
+      function validVerifiedNinDoc(d) {
+        return isValidId(ninHash) &&
+          ninHash.matches('^[a-f0-9]{64}$') &&
+          d.keys().hasAll(['verified', 'status', 'verifiedAt', 'updatedAt']) &&
+          d.keys().hasOnly(['verified', 'status', 'verifiedAt', 'updatedAt']) &&
+          d.verified == true &&
+          d.status == 'verified' &&
+          d.updatedAt == request.time;
+      }
+
+      allow get: if isSignedIn() && isValidId(ninHash);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        validVerifiedNinDoc(incoming()) &&
+        incoming().verifiedAt == request.time;
+      allow update: if isAdmin() &&
+        validVerifiedNinDoc(incoming()) &&
+        (incoming().verifiedAt == request.time || incoming().verifiedAt == existing().verifiedAt);
+      allow delete: if isAdmin() && isValidId(ninHash);
     }
   }
 }

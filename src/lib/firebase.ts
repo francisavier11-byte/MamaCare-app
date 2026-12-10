@@ -322,6 +322,7 @@ export interface PaymentSettings {
   paymentMode: PaymentMode;
   platformMomoNumber: string;
   platformMomoName: string;
+  verificationFee: number;
 }
 
 export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
@@ -329,6 +330,7 @@ export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
   paymentMode: 'manual',
   platformMomoNumber: (import.meta.env.VITE_PLATFORM_MOMO_NUMBER as string | undefined) || '+256773434081',
   platformMomoName: (import.meta.env.VITE_PLATFORM_MOMO_NAME as string | undefined) || 'MamaCare Uganda',
+  verificationFee: 1000,
 };
 
 export const DEFAULT_PLATFORM_SETTINGS = {

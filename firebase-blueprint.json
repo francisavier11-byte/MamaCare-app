@@ -187,6 +187,8 @@
         "date": { "type": "string" },
         "quantity": { "type": "integer" },
         "unitPrice": { "type": "integer" },
+        "careSubtotal": { "type": "integer" },
+        "verificationFee": { "type": "integer" },
         "startAt": { "type": "string" },
         "endAt": { "type": "string" },
         "total": { "type": "integer" },
@@ -212,6 +214,8 @@
         "landmark": { "type": "string", "maxLength": 200 },
         "assignmentMode": { "type": "string", "enum": ["selected", "admin_assign", "assigned"] },
         "quickCareVerificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "ninVerificationStatus": { "type": "string", "enum": ["verified", "pending_verification", "failed"] },
+        "ninHash": { "type": "string", "maxLength": 128 },
         "trackingHash": { "type": "string", "maxLength": 128 },
         "rateLimitKey": { "type": "string", "maxLength": 128 },
         "uidRateLimitKey": { "type": "string", "maxLength": 160 },
@@ -304,6 +308,7 @@
         "paymentMode": { "type": "string", "enum": ["manual", "pesapal", "flutterwave"] },
         "platformMomoNumber": { "type": "string" },
         "platformMomoName": { "type": "string" },
+        "verificationFee": { "type": "integer" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["commissionPercent", "paymentMode", "platformMomoNumber", "platformMomoName", "updatedAt"]
@@ -367,6 +372,13 @@
         "idPath": { "type": "string", "maxLength": 300 },
         "idFileName": { "type": "string", "maxLength": 200 },
         "idContentType": { "type": "string", "maxLength": 60 },
+        "nin": { "type": "string", "maxLength": 20 },
+        "ninMasked": { "type": "string", "maxLength": 24 },
+        "ninHash": { "type": "string", "maxLength": 128 },
+        "ninVerificationStatus": { "type": "string", "enum": ["verified", "pending_verification", "failed"] },
+        "ninVerifiedName": { "type": "string", "maxLength": 160 },
+        "ninVerifiedAt": { "type": "string", "format": "date-time" },
+        "verificationFee": { "type": "integer" },
         "consentAccepted": { "type": "boolean" },
         "safetyConsentsAccepted": { "type": "boolean" },
         "verificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
@@ -374,7 +386,19 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["bookingId", "familyId", "photoPath", "idPath", "consentAccepted", "safetyConsentsAccepted", "verificationStatus", "createdAt", "updatedAt"]
+      "required": ["bookingId", "familyId", "photoPath", "consentAccepted", "safetyConsentsAccepted", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "VerifiedNin": {
+      "title": "VerifiedNin",
+      "description": "SHA-256 hash lookup indicating a NIN has already been verified so the verification fee is charged once.",
+      "type": "object",
+      "properties": {
+        "verified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["verified"] },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["verified", "status", "verifiedAt", "updatedAt"]
     },
     "QuickCareTracking": {
       "title": "QuickCareTracking",
@@ -504,6 +528,10 @@
     "/quickCareUidRateLimits/{uidRateKey}": {
       "schema": { "$ref": "#/entities/QuickCareUidRateLimit" },
       "description": "UID-keyed daily Quick Care booking counter (max 3/day)."
+    },
+    "/verifiedNins/{ninHash}": {
+      "schema": { "$ref": "#/entities/VerifiedNin" },
+      "description": "Hash-keyed record of verified NINs for once-only verification fee checks (zero PII)."
     }
   }
 }

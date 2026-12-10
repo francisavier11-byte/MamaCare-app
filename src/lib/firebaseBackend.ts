@@ -2348,8 +2348,11 @@ export async function executeFirestoreRequest<T>(
         const b = d.data();
         const payStatus = String(b.paymentStatus || 'unpaid');
         const totalAmt = Math.round(Number(b.total ?? b.totalAmount ?? 0));
+        const verFeeAmt = Math.max(0, Math.round(Number(b.verificationFee ?? 0)));
         const commAmt = Math.round(Number(b.commissionAmount ?? b.platformFee ?? 0));
-        const provAmt = Math.round(Number(b.providerAmount ?? b.providerEarnings ?? Math.max(0, totalAmt - commAmt)));
+        const provAmt = Math.round(
+          Number(b.providerAmount ?? b.providerEarnings ?? Math.max(0, totalAmt - verFeeAmt - commAmt))
+        );
         const providerId = String(b.providerId || '');
         const momo = momoByProviderId.get(providerId) || { number: '', network: 'MTN' };
 
@@ -2543,6 +2546,7 @@ export async function executeFirestoreRequest<T>(
         paymentMode,
         platformMomoNumber: String(b.platformMomoNumber ?? ''),
         platformMomoName: String(b.platformMomoName ?? ''),
+        verificationFee: b.verificationFee !== undefined ? Number(b.verificationFee) : 1000,
         verificationFeeUgx: Number(b.verificationFeeUgx ?? 30000),
         verificationFeeEnabled: Boolean(b.verificationFeeEnabled),
       });
@@ -2660,9 +2664,11 @@ export async function executeFirestoreRequest<T>(
       if (!bkSnap.exists()) throw new Error('Booking not found.');
       const cur = bkSnap.data();
       const total = Math.round(Number(cur.total ?? cur.totalAmount ?? 0));
+      const verFee = Math.max(0, Math.round(Number(cur.verificationFee ?? 0)));
+      const careSubtotal = Math.max(0, total - verFee);
       const commissionPercentUsed = Number(paySettings.commissionPercent ?? 15);
-      const commissionAmount = Math.round((total * commissionPercentUsed) / 100);
-      const providerAmount = total - commissionAmount;
+      const commissionAmount = Math.round((careSubtotal * commissionPercentUsed) / 100);
+      const providerAmount = careSubtotal - commissionAmount;
       const payments = Array.isArray(cur.payments) ? [...cur.payments] : [];
       payments.push({
         id: makeId('pay'),
@@ -2821,6 +2827,10 @@ export async function executeFirestoreRequest<T>(
             date: String(b.date || ''),
             start_time: String(b.startTime || ''),
             quantity: Number(b.quantity || 1),
+            care_subtotal: Math.round(
+              Number(b.careSubtotal ?? Math.max(0, Number(b.total ?? b.totalAmount ?? 0) - Number(b.verificationFee ?? 0)))
+            ),
+            verification_fee: Math.max(0, Math.round(Number(v.verificationFee ?? b.verificationFee ?? 0))),
             total_amount: Math.round(Number(b.total ?? b.totalAmount ?? 0)),
             notes: b.notes ? String(b.notes) : '',
             district: String(b.familyDistrict || v.district || 'Kampala'),
@@ -2841,6 +2851,14 @@ export async function executeFirestoreRequest<T>(
             payment_rejection_reason: b.paymentRejectionReason ? String(b.paymentRejectionReason) : null,
             verification_status: String(v.verificationStatus || b.quickCareVerificationStatus || 'pending'),
             verification_rejection_reason: v.rejectionReason ? String(v.rejectionReason) : null,
+            nin: v.nin ? String(v.nin) : '',
+            nin_masked: v.ninMasked ? String(v.ninMasked) : '',
+            nin_hash: v.ninHash ? String(v.ninHash) : b.ninHash ? String(b.ninHash) : '',
+            nin_verification_status: String(
+              v.ninVerificationStatus || b.ninVerificationStatus || (v.idPath ? 'legacy_id_doc' : 'pending_verification')
+            ),
+            nin_verified_name: v.ninVerifiedName ? String(v.ninVerifiedName) : null,
+            nin_verified_at: v.ninVerifiedAt ? tsToIso(v.ninVerifiedAt) : null,
             photo_path: v.photoPath ? String(v.photoPath) : '',
             photo_file_name: v.photoFileName ? String(v.photoFileName) : '',
             photo_content_type: v.photoContentType ? String(v.photoContentType) : 'image/jpeg',
@@ -2862,16 +2880,47 @@ export async function executeFirestoreRequest<T>(
       const b = body as { decision: 'approved' | 'rejected'; reason?: string };
       const decision = b.decision === 'rejected' ? 'rejected' : 'approved';
       const reason = String(b.reason || '').trim().slice(0, 500);
+
+      const verRef = doc(db, 'quickCareVerifications', bookingId);
+      const verSnap = await getDoc(verRef);
+      const verData = verSnap.exists() ? verSnap.data() : {};
+      const ninHash = verData.ninHash ? String(verData.ninHash) : '';
+
       const batch = writeBatch(db);
-      batch.update(doc(db, 'quickCareVerifications', bookingId), {
-        verificationStatus: decision,
-        rejectionReason: decision === 'rejected' ? reason || 'Verification documents unclear' : null,
-        updatedAt: serverTimestamp(),
-      });
-      batch.update(doc(db, 'bookings', bookingId), {
-        quickCareVerificationStatus: decision,
-        updatedAt: serverTimestamp(),
-      });
+      if (decision === 'approved') {
+        batch.update(verRef, {
+          verificationStatus: 'approved',
+          ninVerificationStatus: 'verified',
+          ninVerifiedAt: verData.ninVerifiedAt || serverTimestamp(),
+          rejectionReason: null,
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'bookings', bookingId), {
+          quickCareVerificationStatus: 'approved',
+          ninVerificationStatus: 'verified',
+          updatedAt: serverTimestamp(),
+        });
+        if (ninHash) {
+          batch.set(doc(db, 'verifiedNins', ninHash), {
+            verified: true,
+            status: 'verified',
+            verifiedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } else {
+        batch.update(verRef, {
+          verificationStatus: 'rejected',
+          ninVerificationStatus: 'failed',
+          rejectionReason: reason || 'Verification details could not be confirmed',
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'bookings', bookingId), {
+          quickCareVerificationStatus: 'rejected',
+          ninVerificationStatus: 'failed',
+          updatedAt: serverTimestamp(),
+        });
+      }
       await batch.commit();
       return { ok: true } as T;
     }

@@ -52,6 +52,10 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
         paymentMode: mode,
         platformMomoNumber: String(d.platformMomoNumber ?? DEFAULT_PAYMENT_SETTINGS.platformMomoNumber),
         platformMomoName: String(d.platformMomoName ?? DEFAULT_PAYMENT_SETTINGS.platformMomoName),
+        verificationFee: Math.max(
+          0,
+          Math.round(Number(d.verificationFee ?? DEFAULT_PAYMENT_SETTINGS.verificationFee))
+        ),
       };
     }
   } catch {
@@ -77,6 +81,10 @@ export async function updatePaymentSettings(input: Partial<PaymentSettings> & {
     platformMomoNumber = normalized;
   }
   const platformMomoName = String(input.platformMomoName ?? '').trim().slice(0, 120);
+  const verificationFee = Math.max(
+    0,
+    Math.min(1_000_000, Math.round(Number(input.verificationFee ?? DEFAULT_PAYMENT_SETTINGS.verificationFee)))
+  );
 
   await Promise.all([
     setDoc(
@@ -86,6 +94,7 @@ export async function updatePaymentSettings(input: Partial<PaymentSettings> & {
         paymentMode,
         platformMomoNumber,
         platformMomoName,
+        verificationFee,
         updatedAt: serverTimestamp(),
       },
       { merge: true }
@@ -110,6 +119,7 @@ export async function updatePaymentSettings(input: Partial<PaymentSettings> & {
     paymentMode,
     platformMomoNumber,
     platformMomoName,
+    verificationFee,
   };
 }
 
@@ -269,9 +279,11 @@ export async function confirmManualPayment(paymentId: string): Promise<{
 
   const booking = bookingSnap.data();
   const total = Math.round(Number(booking.total ?? booking.totalAmount ?? payment.amount ?? 0));
+  const verificationFee = Math.max(0, Math.round(Number(booking.verificationFee ?? 0)));
+  const careSubtotal = Math.max(0, total - verificationFee);
   const commissionPercentUsed = Number(settings.commissionPercent ?? 15);
-  const commissionAmount = Math.round((total * commissionPercentUsed) / 100);
-  const providerAmount = total - commissionAmount;
+  const commissionAmount = Math.round((careSubtotal * commissionPercentUsed) / 100);
+  const providerAmount = careSubtotal - commissionAmount;
 
   const existingPayments = Array.isArray(booking.payments) ? [...booking.payments] : [];
   let updatedEntry = false;

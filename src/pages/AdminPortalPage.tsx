@@ -46,6 +46,14 @@ interface QuickCareAdminItem {
   payment_rejection_reason: string | null;
   verification_status: string;
   verification_rejection_reason: string | null;
+  care_subtotal?: number;
+  verification_fee?: number;
+  nin?: string;
+  nin_masked?: string;
+  nin_hash?: string;
+  nin_verification_status?: string;
+  nin_verified_name?: string | null;
+  nin_verified_at?: string | null;
   photo_path: string;
   photo_file_name: string;
   photo_content_type: string;
@@ -165,6 +173,7 @@ export function AdminPortalPage() {
   const [platformMomoName, setPlatformMomoName] = useState('');
   const [verificationFeeUgx, setVerificationFeeUgx] = useState(30000);
   const [verificationFeeEnabled, setVerificationFeeEnabled] = useState(false);
+  const [ninVerificationFee, setNinVerificationFee] = useState(1000);
 
   // Manual payment & payout form state
   const [manualRefs, setManualRefs] = useState<Record<string, string>>({});
@@ -208,6 +217,7 @@ export function AdminPortalPage() {
         paymentMode?: 'manual' | 'pesapal' | 'flutterwave';
         platformMomoNumber?: string;
         platformMomoName?: string;
+        verificationFee?: number;
         verificationFeeUgx: number;
         verificationFeeEnabled: boolean;
       }>('/api/admin/settings'),
@@ -229,6 +239,7 @@ export function AdminPortalPage() {
     setPlatformMomoName(cfg.platformMomoName || '');
     setVerificationFeeUgx(cfg.verificationFeeUgx);
     setVerificationFeeEnabled(cfg.verificationFeeEnabled);
+    setNinVerificationFee(cfg.verificationFee ?? 1000);
     setAuditLogs(logs.logs);
   }, [userSearch]);
 
@@ -555,6 +566,17 @@ export function AdminPortalPage() {
                   const isPayRejectOpen = q.payment_id ? rejectOpenId === q.payment_id : false;
                   const chosenAssign =
                     qcAssignChoices[q.id] ?? (q.provider_id !== 'unassigned' ? q.provider_id : '');
+                  const isNinVerified =
+                    q.nin_verification_status === 'verified' ||
+                    (Boolean(q.nin) && q.verification_status === 'approved');
+                  const ninStatusLabel =
+                    isNinVerified
+                      ? 'Verified'
+                      : q.nin_verification_status === 'failed' || q.verification_status === 'rejected'
+                        ? 'Failed'
+                        : q.id_path && !q.nin
+                          ? q.verification_status
+                          : 'Pending';
                   return (
                     <div key={q.id} className="bg-white rounded-2xl border border-mc-border p-5 sm:p-6 space-y-4">
                       {/* Header */}
@@ -567,6 +589,11 @@ export function AdminPortalPage() {
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-mc-light-blue border border-mc-border text-xs font-semibold text-mc-primary">
                               Quick Care
                             </span>
+                            {isNinVerified && (
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-mc-light-blue border border-mc-soft-blue/40 text-xs font-semibold text-mc-soft-blue">
+                                NIN verified
+                              </span>
+                            )}
                             <span className="font-mono text-xs font-bold text-mc-soft-blue">
                               {q.reference_code}
                             </span>
@@ -584,6 +611,11 @@ export function AdminPortalPage() {
                         </div>
                         <div className="sm:text-right shrink-0 tabular-nums">
                           <p className="font-mono text-lg font-bold text-mc-primary">{formatUgx(q.total_amount)}</p>
+                          {(q.verification_fee ?? 0) > 0 && (
+                            <p className="text-[11px] text-mc-muted">
+                              Incl. NIN fee {formatUgx(Number(q.verification_fee))}
+                            </p>
+                          )}
                           <p className="text-xs text-mc-muted capitalize mt-0.5">
                             Booking: <strong>{q.status.replace(/_/g, ' ')}</strong>
                           </p>
@@ -630,14 +662,21 @@ export function AdminPortalPage() {
                         </div>
                       </div>
 
-                      {/* Admin-only Verification Photo & National ID */}
+                      {/* Admin-only Verification Photo & NIN */}
                       <div className="rounded-xl border border-mc-border p-3.5 space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                          <div className="space-y-1">
                             <p className="text-xs font-semibold text-mc-primary">
                               Guest Verification (Admin-only) ·{' '}
-                              <span className="capitalize text-mc-soft-blue">{q.verification_status}</span>
+                              <span className="capitalize text-mc-soft-blue">{ninStatusLabel}</span>
                             </p>
+                            {q.nin && (
+                              <p className="text-xs text-mc-primary">
+                                NIN: <strong className="font-mono">{q.nin}</strong>
+                                {q.nin_verified_name ? ` · Name: ${q.nin_verified_name}` : ''}
+                                {q.nin_verified_at ? ` · Verified ${formatDateTime(q.nin_verified_at)}` : ''}
+                              </p>
+                            )}
                             {q.verification_rejection_reason && (
                               <p className="text-xs text-mc-accent">Reason: {q.verification_rejection_reason}</p>
                             )}
@@ -685,7 +724,7 @@ export function AdminPortalPage() {
                         <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
                           <input
                             type="text"
-                            placeholder="Optional rejection reason (if rejecting ID/photo)"
+                            placeholder="Optional rejection reason (if rejecting verification)"
                             value={qcVerifyRejectReasons[q.id] || ''}
                             onChange={(e) =>
                               setQcVerifyRejectReasons((prev) => ({ ...prev, [q.id]: e.target.value }))
@@ -699,7 +738,7 @@ export function AdminPortalPage() {
                               onClick={() => void handleQuickVerify(q.id, 'approved')}
                               className="flex-1 sm:flex-initial min-h-[40px] px-3.5 rounded-lg bg-mc-primary hover:bg-mc-soft-blue text-white text-xs font-semibold"
                             >
-                              Approve ID
+                              {q.nin ? (isNinVerified ? 'NIN verified ✓' : 'Mark NIN verified') : 'Approve ID'}
                             </button>
                             <button
                               type="button"
@@ -707,7 +746,7 @@ export function AdminPortalPage() {
                               onClick={() => void handleQuickVerify(q.id, 'rejected')}
                               className="flex-1 sm:flex-initial min-h-[40px] px-3.5 rounded-lg border border-mc-accent bg-mc-light-blush hover:bg-mc-accent text-mc-primary text-xs font-semibold"
                             >
-                              Reject ID
+                              {q.nin ? 'Mark Failed' : 'Reject ID'}
                             </button>
                           </div>
                         </div>
@@ -1456,13 +1495,17 @@ export function AdminPortalPage() {
                     <input id="adm-momo-name" type="text" value={platformMomoName} onChange={(e) => setPlatformMomoName(e.target.value)} placeholder="MamaCare Uganda Ltd" className="w-full min-h-[44px] rounded-xl border border-mc-border px-3 text-base sm:text-sm text-mc-primary" />
                   </div>
                   <div>
-                    <label htmlFor="adm-vfee" className="block text-xs font-semibold text-mc-primary mb-1">Verification fee (UGX)</label>
+                    <label htmlFor="adm-nin-vfee" className="block text-xs font-semibold text-mc-primary mb-1">NIN verification fee (UGX)</label>
+                    <input id="adm-nin-vfee" type="number" min={0} step={100} value={ninVerificationFee} onChange={(e) => setNinVerificationFee(Number(e.target.value))} className="w-full min-h-[44px] rounded-xl border border-mc-border px-3 text-base sm:text-sm text-mc-primary" />
+                  </div>
+                  <div>
+                    <label htmlFor="adm-vfee" className="block text-xs font-semibold text-mc-primary mb-1">Provider onboarding fee (UGX)</label>
                     <input id="adm-vfee" type="number" min={0} step={5000} value={verificationFeeUgx} onChange={(e) => setVerificationFeeUgx(Number(e.target.value))} className="w-full min-h-[44px] rounded-xl border border-mc-border px-3 text-base sm:text-sm text-mc-primary" />
                   </div>
                   <div className="flex items-end">
                     <label className="min-h-[44px] flex items-center gap-2 text-sm text-mc-primary cursor-pointer">
                       <input type="checkbox" checked={verificationFeeEnabled} onChange={(e) => setVerificationFeeEnabled(e.target.checked)} className="w-5 h-5 accent-mc-primary" />
-                      <span>Charge verification fee</span>
+                      <span>Charge onboarding fee</span>
                     </label>
                   </div>
                 </div>
@@ -1476,6 +1519,7 @@ export function AdminPortalPage() {
                         paymentMode,
                         platformMomoNumber,
                         platformMomoName,
+                        verificationFee: ninVerificationFee,
                         verificationFeeUgx,
                         verificationFeeEnabled,
                       });
