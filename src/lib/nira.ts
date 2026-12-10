@@ -10,6 +10,10 @@ const NIRA_VERIFY_URL = (
 
 const NIRA_TIMEOUT_MS = 15_000;
 
+export function isNiraApiConfigured(): boolean {
+  return Boolean(NIRA_VERIFY_URL);
+}
+
 export type NinVerificationStatus =
   | 'not_verified'
   | 'verifying'

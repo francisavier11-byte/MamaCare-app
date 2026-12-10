@@ -447,6 +447,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "count", "dateKey", "updatedAt"]
+    },
+    "NinPhoneRateLimit": {
+      "title": "NinPhoneRateLimit",
+      "description": "Hash-keyed daily NIRA API verification counter per phone number (max 2/day, zero PII).",
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer" },
+        "dateKey": { "type": "string", "maxLength": 12 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["count", "dateKey", "updatedAt"]
+    },
+    "NinTotalRateLimit": {
+      "title": "NinTotalRateLimit",
+      "description": "Hash-keyed total NIRA API verification counter per NIN (max 3 total, zero PII).",
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["count", "updatedAt"]
     }
   },
   "auth": {
@@ -532,6 +553,14 @@
     "/verifiedNins/{ninHash}": {
       "schema": { "$ref": "#/entities/VerifiedNin" },
       "description": "Hash-keyed record of verified NINs for once-only verification fee checks (zero PII)."
+    },
+    "/ninPhoneRateLimits/{rateKey}": {
+      "schema": { "$ref": "#/entities/NinPhoneRateLimit" },
+      "description": "Hash-keyed daily NIRA verification attempt counter per phone number (max 2/day)."
+    },
+    "/ninTotalRateLimits/{ninRateKey}": {
+      "schema": { "$ref": "#/entities/NinTotalRateLimit" },
+      "description": "Hash-keyed total NIRA verification attempt counter per NIN (max 3 total)."
     }
   }
 }

@@ -20,12 +20,14 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLookups } from '../context/LookupsContext';
 import { useToast } from '../context/ToastContext';
 import { formatUgx } from '../lib/api';
 import { PasswordInput } from '../components/PasswordInput';
 import {
   auth,
   DEFAULT_PAYMENT_SETTINGS,
+  DEFAULT_PLATFORM_SETTINGS,
   isValidEmail,
   normalizeUgPhone,
   SERVICE_CATEGORIES,
@@ -35,6 +37,7 @@ import {
 } from '../lib/firebase';
 import { getPaymentSettings } from '../lib/payments';
 import {
+  isNiraApiConfigured,
   isValidNin,
   maskNin,
   normalizeNin,
@@ -43,6 +46,7 @@ import {
 } from '../lib/nira';
 import {
   checkNinAlreadyVerified,
+  checkNinVerificationLimits,
   checkQuickCareDailyLimit,
   ensureAnonymousAuth,
   fetchQuickCareCaregiverById,
@@ -50,6 +54,7 @@ import {
   linkQuickCareGuestAccount,
   prepareVerificationFileForUpload,
   QUICK_CARE_SERVICES,
+  recordNinVerificationAttempt,
   submitQuickCareBooking,
   type PreparedVerificationFile,
   type QuickCareCaregiverMatch,
@@ -75,9 +80,19 @@ function formatFileSize(bytes: number): string {
 
 export function QuickCarePage() {
   const { user, refreshAuth } = useAuth();
+  const { lookups } = useLookups();
   const { showToast } = useToast();
   const [searchParams] = useSearchParams();
   const preselectedProviderId = (searchParams.get('providerId') || '').trim();
+
+  const whatsappNumber =
+    lookups?.platform.whatsappSupportNumber || DEFAULT_PLATFORM_SETTINGS.whatsappSupportNumber;
+  const cleanWhatsapp = whatsappNumber.replace(/[^\d]/g, '');
+  const whatsappHref = cleanWhatsapp
+    ? `https://wa.me/${cleanWhatsapp}?text=${encodeURIComponent(
+        'Hello MamaCare Uganda support, I need help with Quick Care NIN verification.'
+      )}`
+    : null;
 
   const today = new Date().toISOString().slice(0, 10);
   const [step, setStep] = useState(1);
@@ -119,6 +134,7 @@ export function QuickCarePage() {
   const [ninMessage, setNinMessage] = useState('');
   const [ninValidationError, setNinValidationError] = useState('');
   const [ninAlreadyVerified, setNinAlreadyVerified] = useState(false);
+  const [ninRateLimited, setNinRateLimited] = useState(false);
 
   // Step 5: Caregiver matching
   const [preselectedCaregiver, setPreselectedCaregiver] = useState<QuickCareCaregiverMatch | null>(null);
@@ -294,7 +310,13 @@ export function QuickCarePage() {
       setNinValidationError('Please enter a valid 14-character NIN using only letters and numbers (no spaces).');
       return;
     }
+    const normPhone = normalizeUgPhone(phone);
+    if (!normPhone) {
+      setNinValidationError('Enter a valid Ugandan phone number in Step 2.');
+      return;
+    }
     setNinValidationError('');
+    setNinRateLimited(false);
     setNinMaskedLocked(true);
     setNinStatus('verifying');
     setNinMessage('Verifying…');
@@ -309,6 +331,19 @@ export function QuickCarePage() {
         return;
       }
 
+      if (isNiraApiConfigured()) {
+        const limitStatus = await checkNinVerificationLimits(normPhone, cleanNin);
+        if (!limitStatus.allowed) {
+          setNinRateLimited(true);
+          setNinStatus('failed');
+          setNinVerifiedName(null);
+          setNinMessage('Too many attempts — please contact WhatsApp Support');
+          showToast('Too many attempts — please contact WhatsApp Support', 'error');
+          return;
+        }
+        await recordNinVerificationAttempt(normPhone, cleanNin);
+      }
+
       const result = await verifyNIN(cleanNin);
       setNinAlreadyVerified(false);
       setNinStatus(result.status);
@@ -318,11 +353,17 @@ export function QuickCarePage() {
         showToast(result.message || 'Verification failed — check your NIN and try again.', 'error');
       }
     } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Verification failed — check your NIN and try again';
+      if (msg.includes('Too many attempts')) {
+        setNinRateLimited(true);
+        setNinMessage('Too many attempts — please contact WhatsApp Support');
+        showToast('Too many attempts — please contact WhatsApp Support', 'error');
+      } else {
+        setNinMessage(msg);
+      }
       setNinStatus('failed');
       setNinVerifiedName(null);
-      setNinMessage(
-        err instanceof Error ? err.message : 'Verification failed — check your NIN and try again'
-      );
     }
   };
 
@@ -334,6 +375,7 @@ export function QuickCarePage() {
     setNinMessage('');
     setNinValidationError('');
     setNinAlreadyVerified(false);
+    setNinRateLimited(false);
   };
 
   const handleNextStep = async () => {
@@ -1116,6 +1158,7 @@ export function QuickCarePage() {
                       setNin(clean);
                       setNinValidationError('');
                       setNinAlreadyVerified(false);
+                      setNinRateLimited(false);
                       if (ninStatus !== 'not_verified') {
                         setNinStatus('not_verified');
                         setNinVerifiedName(null);
@@ -1143,11 +1186,11 @@ export function QuickCarePage() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    disabled={!(consentAccepted && safetyConsentsAccepted) || ninStatus === 'verifying'}
+                    disabled={!(consentAccepted && safetyConsentsAccepted) || ninStatus === 'verifying' || ninRateLimited}
                     onClick={() => void handleVerifyNin()}
                     className="w-full min-h-[44px] px-4 rounded-xl bg-mc-primary hover:bg-mc-soft-blue disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                   >
-                    {ninStatus === 'failed' ? (
+                    {ninStatus === 'failed' && !ninRateLimited ? (
                       <>
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span>Retry NIN verification — {formatUgx(configuredVerificationFee)}</span>
@@ -1184,7 +1227,25 @@ export function QuickCarePage() {
                   )}
                   {ninStatus === 'failed' && (
                     <div className="rounded-lg bg-mc-light-blush border border-mc-accent px-3 py-2 text-xs font-medium text-mc-primary">
-                      {ninMessage || 'Verification failed — check your NIN and try again'}
+                      {ninRateLimited ? (
+                        <span>
+                          Too many attempts — please contact{' '}
+                          {whatsappHref ? (
+                            <a
+                              href={whatsappHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-semibold text-mc-soft-blue hover:text-mc-primary underline"
+                            >
+                              WhatsApp Support
+                            </a>
+                          ) : (
+                            'WhatsApp Support'
+                          )}
+                        </span>
+                      ) : (
+                        ninMessage || 'Verification failed — check your NIN and try again'
+                      )}
                     </div>
                   )}
                 </div>

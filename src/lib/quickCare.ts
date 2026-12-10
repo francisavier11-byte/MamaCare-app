@@ -209,6 +209,108 @@ export function computeNinHash(rawNin: string): Promise<string> {
   return sha256Hex(`mc_nin|${normalizeNin(rawNin)}`);
 }
 
+export function computeNinPhoneRateLimitKey(normalizedPhone: string, dateKey = getUtcDateKey()): Promise<string> {
+  return sha256Hex(`mc_nin_phone|${normalizedPhone}|${dateKey}`);
+}
+
+export function computeNinTotalRateLimitKey(rawNin: string): Promise<string> {
+  return sha256Hex(`mc_nin_total|${normalizeNin(rawNin)}`);
+}
+
+export async function checkNinVerificationLimits(
+  rawPhone: string,
+  rawNin: string
+): Promise<{
+  allowed: boolean;
+  phoneCount: number;
+  ninCount: number;
+  phoneRateKey: string;
+  ninRateKey: string;
+  dateKey: string;
+}> {
+  const normalizedPhone = normalizeUgPhone(rawPhone);
+  if (!normalizedPhone) {
+    throw new Error('Enter a valid Ugandan phone number (07XXXXXXXX or +2567XXXXXXXX).');
+  }
+  const cleanNin = normalizeNin(rawNin);
+  if (!isValidNin(cleanNin)) {
+    throw new Error('Please enter a valid 14-character NIN using only letters and numbers (no spaces).');
+  }
+
+  await ensureAnonymousAuth();
+  const dateKey = getUtcDateKey();
+  const [phoneRateKey, ninRateKey] = await Promise.all([
+    computeNinPhoneRateLimitKey(normalizedPhone, dateKey),
+    computeNinTotalRateLimitKey(cleanNin),
+  ]);
+
+  const [phoneSnap, ninSnap] = await Promise.all([
+    getDoc(doc(db, 'ninPhoneRateLimits', phoneRateKey)),
+    getDoc(doc(db, 'ninTotalRateLimits', ninRateKey)),
+  ]);
+
+  const phoneCount = phoneSnap.exists() ? Number(phoneSnap.data().count || 0) : 0;
+  const ninCount = ninSnap.exists() ? Number(ninSnap.data().count || 0) : 0;
+
+  return {
+    allowed: phoneCount < 2 && ninCount < 3,
+    phoneCount,
+    ninCount,
+    phoneRateKey,
+    ninRateKey,
+    dateKey,
+  };
+}
+
+export async function recordNinVerificationAttempt(rawPhone: string, rawNin: string): Promise<void> {
+  const status = await checkNinVerificationLimits(rawPhone, rawNin);
+  if (!status.allowed) {
+    throw new Error('Too many attempts — please contact WhatsApp Support');
+  }
+
+  const batch = writeBatch(db);
+  const phoneRef = doc(db, 'ninPhoneRateLimits', status.phoneRateKey);
+  if (status.phoneCount === 0) {
+    batch.set(phoneRef, {
+      count: 1,
+      dateKey: status.dateKey,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    batch.update(phoneRef, {
+      count: status.phoneCount + 1,
+      dateKey: status.dateKey,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  const ninRef = doc(db, 'ninTotalRateLimits', status.ninRateKey);
+  if (status.ninCount === 0) {
+    batch.set(ninRef, {
+      count: 1,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    batch.update(ninRef, {
+      count: status.ninCount + 1,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'permission-denied') {
+      throw new Error('Too many attempts — please contact WhatsApp Support');
+    }
+    handleFirestoreError(err, OperationType.WRITE, `ninPhoneRateLimits/${status.phoneRateKey}`);
+  }
+}
+
 export async function checkNinAlreadyVerified(rawNin: string): Promise<boolean> {
   const cleanNin = normalizeNin(rawNin);
   if (!isValidNin(cleanNin)) {

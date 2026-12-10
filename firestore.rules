@@ -1023,5 +1023,59 @@ service cloud.firestore {
         (incoming().verifiedAt == request.time || incoming().verifiedAt == existing().verifiedAt);
       allow delete: if isAdmin() && isValidId(ninHash);
     }
+
+    // =========================================================================
+    // NIN Verification Phone Daily Rate Limits (Max 2 NIRA API Calls / Day)
+    // =========================================================================
+    match /ninPhoneRateLimits/{rateKey} {
+      allow get: if isSignedIn() && isValidId(rateKey);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidId(rateKey) &&
+        rateKey.matches('^[a-f0-9]{64}$') &&
+        incoming().keys().hasAll(['count', 'dateKey', 'updatedAt']) &&
+        incoming().keys().hasOnly(['count', 'dateKey', 'updatedAt']) &&
+        incoming().count == 1 &&
+        isStr(incoming().dateKey, 8, 12) &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(rateKey) &&
+        rateKey.matches('^[a-f0-9]{64}$') &&
+        incoming().keys().hasAll(['count', 'dateKey', 'updatedAt']) &&
+        incoming().keys().hasOnly(['count', 'dateKey', 'updatedAt']) &&
+        existing().count is int &&
+        existing().count >= 1 &&
+        existing().count < 2 &&
+        incoming().count == existing().count + 1 &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // NIN Verification Total Rate Limits (Max 3 NIRA API Calls Total per NIN)
+    // =========================================================================
+    match /ninTotalRateLimits/{ninRateKey} {
+      allow get: if isSignedIn() && isValidId(ninRateKey);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidId(ninRateKey) &&
+        ninRateKey.matches('^[a-f0-9]{64}$') &&
+        incoming().keys().hasAll(['count', 'updatedAt']) &&
+        incoming().keys().hasOnly(['count', 'updatedAt']) &&
+        incoming().count == 1 &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(ninRateKey) &&
+        ninRateKey.matches('^[a-f0-9]{64}$') &&
+        incoming().keys().hasAll(['count', 'updatedAt']) &&
+        incoming().keys().hasOnly(['count', 'updatedAt']) &&
+        existing().count is int &&
+        existing().count >= 1 &&
+        existing().count < 3 &&
+        incoming().count == existing().count + 1 &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
   }
 }
