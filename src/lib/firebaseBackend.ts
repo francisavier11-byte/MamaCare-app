@@ -411,12 +411,28 @@ export async function firebaseSendPasswordReset(email: string): Promise<{ messag
   if (!isValidEmail(cleanEmail)) {
     throw new Error('Please enter a valid email address.');
   }
+  const neutralSuccess =
+    "If an account exists for this email, we've sent a reset link. Check your inbox and spam folder.";
   try {
-    await sendPasswordResetEmail(auth, cleanEmail);
-    return {
-      message: 'If an account matches that email, a password reset link has been sent to your inbox.',
-    };
+    await sendPasswordResetEmail(auth, cleanEmail, {
+      url: 'https://mamacare-app.pages.dev/signin',
+      handleCodeInApp: false,
+    });
+    return { message: neutralSuccess };
   } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'auth/user-not-found') {
+      return { message: neutralSuccess };
+    }
+    if (code === 'auth/too-many-requests') {
+      throw new Error('Please wait a few minutes and try again.');
+    }
+    if (code === 'auth/invalid-email') {
+      throw new Error('Please enter a valid email address.');
+    }
     throw new Error(mapFirebaseError(err, 'Could not send reset email.'));
   }
 }

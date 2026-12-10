@@ -20,6 +20,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatUgx } from '../lib/api';
+import { PasswordInput } from '../components/PasswordInput';
 import {
   auth,
   DEFAULT_PAYMENT_SETTINGS,
@@ -541,14 +542,22 @@ export function QuickCarePage() {
                 />
               </div>
               <div>
-                <label htmlFor="qc-save-password" className="block text-xs font-semibold text-mc-primary mb-1">
-                  Create password (min 8 chars)
-                </label>
-                <input
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label htmlFor="qc-save-password" className="block text-xs font-semibold text-mc-primary">
+                    Create password (min 8 chars)
+                  </label>
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs font-semibold text-mc-soft-blue hover:text-mc-primary hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+                <PasswordInput
                   id="qc-save-password"
-                  type="password"
                   required
                   minLength={8}
+                  autoComplete="new-password"
                   value={savePassword}
                   onChange={(e) => setSavePassword(e.target.value)}
                   placeholder="At least 8 characters"

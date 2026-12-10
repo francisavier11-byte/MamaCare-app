@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { confirmPasswordReset } from 'firebase/auth';
 import { auth, isValidEmail, mapFirebaseError, normalizeUgPhone } from '../lib/firebase';
@@ -6,6 +6,7 @@ import { firebaseSendPasswordReset, firebaseSignIn, firebaseSignUp } from '../li
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getDashboardPath } from '../components/Layout';
+import { PasswordInput } from '../components/PasswordInput';
 
 export function SignInPage() {
   const { refreshAuth, setUserDirectly } = useAuth();
@@ -85,9 +86,8 @@ export function SignInPage() {
                 Forgot password?
               </Link>
             </div>
-            <input
+            <PasswordInput
               id="si-pw"
-              type="password"
               required
               autoComplete="current-password"
               value={password}
@@ -282,11 +282,11 @@ export function SignUpPage() {
             <label htmlFor="su-pw" className="block text-sm font-medium text-mc-primary mb-1">
               Password (minimum 8 characters)
             </label>
-            <input
+            <PasswordInput
               id="su-pw"
-              type="password"
               required
               minLength={8}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full min-h-[48px] rounded-xl border border-mc-border px-3.5 text-base"
@@ -355,17 +355,48 @@ export function SignUpPage() {
   );
 }
 
+const RESET_COOLDOWN_KEY = 'mamacare_pw_reset_until';
+
+function getRemainingResetCooldown(): number {
+  try {
+    const raw = sessionStorage.getItem(RESET_COOLDOWN_KEY);
+    if (!raw) return 0;
+    const until = Number(raw);
+    if (!Number.isFinite(until)) return 0;
+    return Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  } catch {
+    return 0;
+  }
+}
+
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(() => getRemainingResetCooldown());
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      const remaining = getRemainingResetCooldown();
+      setCooldownSeconds((prev) => {
+        if (remaining > 0) return remaining;
+        return Math.max(0, prev - 1);
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setMessage('');
+    if (cooldownSeconds > 0) {
+      setError(`Please wait ${cooldownSeconds} seconds before requesting another reset link.`);
+      return;
+    }
     if (!isValidEmail(email)) {
+      setMessage('');
       setError('Please enter a valid email address.');
       return;
     }
@@ -373,8 +404,16 @@ export function ForgotPasswordPage() {
     try {
       const res = await firebaseSendPasswordReset(email);
       setMessage(res.message);
+      const until = Date.now() + 60_000;
+      try {
+        sessionStorage.setItem(RESET_COOLDOWN_KEY, String(until));
+      } catch {
+        // ignore storage errors
+      }
+      setCooldownSeconds(60);
     } catch (err) {
       console.error('[MamaCare ForgotPassword Error]', err);
+      setMessage('');
       setError(err instanceof Error ? err.message : 'Request failed. Please try again.');
     } finally {
       setLoading(false);
@@ -389,16 +428,16 @@ export function ForgotPasswordPage() {
           Enter your account email and we will send you a password reset link.
         </p>
         {message && (
-          <div className="rounded-xl bg-mc-light-blue border border-mc-soft-blue p-4 text-sm text-mc-primary break-words">
+          <div role="status" className="rounded-xl bg-mc-light-blue border border-mc-soft-blue p-4 text-sm text-mc-primary break-words">
             {message}
           </div>
         )}
         {error && (
-          <div className="rounded-xl bg-mc-light-blush border border-mc-accent p-4 text-sm text-mc-primary break-words">
+          <div role="alert" className="rounded-xl bg-mc-light-blush border border-mc-accent p-4 text-sm text-mc-primary break-words">
             {error}
           </div>
         )}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label htmlFor="fp-email" className="block text-sm font-medium text-mc-primary mb-1">
               Email address
@@ -407,6 +446,8 @@ export function ForgotPasswordPage() {
               id="fp-email"
               type="email"
               required
+              autoComplete="email"
+              placeholder="name@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full min-h-[48px] rounded-xl border border-mc-border px-3.5 text-base"
@@ -414,14 +455,18 @@ export function ForgotPasswordPage() {
           </div>
           <button
             type="submit"
-            disabled={loading}
-            className="w-full min-h-[48px] rounded-xl bg-mc-primary hover:bg-mc-soft-blue text-white font-semibold text-base transition-colors"
+            disabled={loading || cooldownSeconds > 0}
+            className="w-full min-h-[48px] rounded-xl bg-mc-primary hover:bg-mc-soft-blue disabled:opacity-60 text-white font-semibold text-base transition-colors"
           >
-            {loading ? 'Sending...' : 'Send Reset Link'}
+            {loading
+              ? 'Sending...'
+              : cooldownSeconds > 0
+                ? `Wait ${cooldownSeconds}s to send again`
+                : 'Send Reset Link'}
           </button>
         </form>
         <Link to="/signin" className="w-full min-h-[44px] inline-flex items-center justify-center text-sm font-medium text-mc-soft-blue hover:text-mc-primary hover:underline">
-          Back to Sign In
+          Back to sign in
         </Link>
       </div>
     </div>
@@ -485,11 +530,11 @@ export function ResetPasswordPage() {
             <label htmlFor="rp-pw" className="block text-sm font-medium text-mc-primary mb-1">
               New password (minimum 8 characters)
             </label>
-            <input
+            <PasswordInput
               id="rp-pw"
-              type="password"
               required
               minLength={8}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full min-h-[48px] rounded-xl border border-mc-border px-3.5 text-base"

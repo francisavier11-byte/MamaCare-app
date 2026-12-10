@@ -4,6 +4,7 @@ import { CheckCircle2, Lock, Search, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatUgx } from '../lib/api';
+import { PasswordInput } from '../components/PasswordInput';
 import {
   auth,
   DEFAULT_PAYMENT_SETTINGS,
@@ -370,12 +371,22 @@ export function TrackBookingPage() {
               />
             </div>
             <div>
-              <label htmlFor="trk-save-pass" className="block text-xs font-semibold text-mc-primary mb-1">Password (8+ chars)</label>
-              <input
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label htmlFor="trk-save-pass" className="block text-xs font-semibold text-mc-primary">
+                  Password (8+ chars)
+                </label>
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-semibold text-mc-soft-blue hover:text-mc-primary hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+              <PasswordInput
                 id="trk-save-pass"
-                type="password"
                 required
                 minLength={8}
+                autoComplete="new-password"
                 value={savePassword}
                 onChange={(e) => setSavePassword(e.target.value)}
                 placeholder="Min 8 characters"

@@ -136,7 +136,9 @@ export function mapFirebaseError(err: unknown, fallback = 'Something went wrong.
     case 'auth/invalid-credential':
       return 'Wrong email or password. Please check and try again.';
     case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a few minutes and try again.';
+      return 'Please wait a few minutes and try again.';
+    case 'auth/unauthorized-continue-uri':
+      return 'Password reset redirect domain (mamacare-app.pages.dev) is not yet authorized in Firebase Authentication settings.';
     case 'auth/credential-already-in-use':
       return 'This email is already registered with another MamaCare account. Please sign in or use a different email.';
     case 'auth/provider-already-linked':
